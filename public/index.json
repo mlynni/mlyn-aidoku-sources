@@ -17,9 +17,9 @@
 		{
 			"id": "en.comix",
 			"name": "Comix",
-			"version": 37,
-			"iconURL": "icons/en.comix-v37.png",
-			"downloadURL": "sources/en.comix-v37.aix",
+			"version": 38,
+			"iconURL": "icons/en.comix-v38.png",
+			"downloadURL": "sources/en.comix-v38.aix",
 			"languages": [
 				"en"
 			],
