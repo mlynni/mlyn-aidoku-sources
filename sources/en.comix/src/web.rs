@@ -9,7 +9,7 @@ use crate::{
 };
 use aidoku::{
 	Result,
-	alloc::{String, Vec, format, string::ToString},
+	alloc::{String, Vec, format, string::ToString, vec},
 	helpers::uri::{QueryParameters, encode_uri_component},
 	imports::{
 		js::{JsContext, WebView},
