@@ -1,7 +1,7 @@
 # Mihon Source Reference: Comix
 
 - **Mihon Path:** `src/en/comix`
-- **Mihon Version Code:** `66`
+- **Mihon Version Code:** `67`
 - **Aidoku Suggested ID:** `en.comix`
 - **Base URL:** https://comix.to
 - **Languages (1):** en
