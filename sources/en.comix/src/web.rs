@@ -1,10 +1,11 @@
 use crate::{
 	helpers, settings,
 	models::{
-		ApiRefusal, BrowseHarvestResult, ChaptersHarvestResult, EncryptedBody, InitialData,
-		PagesHarvestResult, TagsSearchResponse,
+		ApiChapter, ApiRefusal, ApiResponse, BrowseHarvestResult, ChapterItems,
+		ChaptersHarvestResult, EncryptedBody, HarvestedChapter, InitialData, PagesHarvestResult,
+		TagsSearchResponse,
 	},
-	site_key::{self, CachedSiteKey, USER_AGENT},
+	site_key::{self, CachedSiteKey, SiteKey, USER_AGENT},
 };
 use aidoku::{
 	Result,
@@ -64,21 +65,21 @@ enum Polled<T> {
 	Waf,
 }
 
-fn sleep_ms(ms: u32) {
-	let ctx = JsContext::new();
-	let _ = ctx.eval(&format!("var t=Date.now()+{ms};while(Date.now()<t){{}};''"));
+fn sleep_ms(timer: &JsContext, ms: u32) {
+	let _ = timer.eval(&format!("var t=Date.now()+{ms};while(Date.now()<t){{}};''"));
 }
 
-fn pause_poll(step: i32, fast_steps: i32) {
+fn pause_poll(timer: &JsContext, step: i32, fast_steps: i32) {
 	if step < fast_steps {
-		sleep_ms(60);
+		sleep_ms(timer, 25);
 	} else {
 		sleep(1);
 	}
 }
 
 fn wait_webview_ready(wv: &WebView, timeout_secs: i32, wait_for_initial_data: bool) -> Result<Ready> {
-	const FAST_STEPS: i32 = 40;
+	const FAST_STEPS: i32 = 60;
+	let timer = JsContext::new();
 	for step in 0..(FAST_STEPS + timeout_secs) {
 		if let Ok(raw) = wv.eval(READY_PROBE_JS)
 			&& let Ok(probe) = serde_json::from_str::<ReadyProbe>(&raw)
@@ -93,7 +94,7 @@ fn wait_webview_ready(wv: &WebView, timeout_secs: i32, wait_for_initial_data: bo
 				return Ok(Ready::Page);
 			}
 		}
-		pause_poll(step, FAST_STEPS);
+		pause_poll(&timer, step, FAST_STEPS);
 	}
 	bail!("Timed out waiting for Comix WebView to load")
 }
@@ -132,13 +133,67 @@ fn sync_waf_cookie_from_webview(wv: &WebView, url: &str) {
 	}
 }
 
+const WV_FETCH_BATCH_JS: &str = r#"(() => {
+	window.__comixResult = null;
+	window.__comixError = null;
+	window.__comixWaf = false;
+	const urls = __URLS_JSON__;
+	Promise.all(urls.map((u) =>
+		fetch(u, {
+			credentials: "include",
+			headers: {
+				"Accept": "application/json",
+				"X-Requested-With": "XMLHttpRequest",
+				"X-Rt": "0"
+			}
+		}).then(async (r) => ({
+			status: r.status,
+			enc: r.headers.get("x-enc") || "",
+			buildId: r.headers.get("x-build-id") || "",
+			body: await r.text()
+		}))
+	)).then((items) => {
+		window.__comixResult = items;
+	}).catch((e) => {
+		window.__comixError = String((e && e.message) || e);
+	});
+	return "started";
+})()"#;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WvFetchItem {
+	status: i32,
+	#[serde(default)]
+	enc: String,
+	#[serde(default)]
+	build_id: String,
+	#[serde(default)]
+	body: String,
+}
+
 #[allow(dead_code)]
 pub enum ApiError {
 	CaptchaRequired,
 	Other(String),
 }
 
-fn load_or_extract_key(base_url: &str, force_refresh: bool) -> core::result::Result<CachedSiteKey, ApiError> {
+enum PayloadOutcome<T> {
+	Ok(T),
+	CaptchaRequired,
+	KeyRetired,
+	GatewayRetry,
+	Fatal(String),
+}
+
+pub fn is_waf_error(err: &aidoku::AidokuError) -> bool {
+	format!("{err:?}").contains(WAF_ERROR_MSG)
+}
+
+pub fn load_or_extract_site_key(
+	base_url: &str,
+	force_refresh: bool,
+) -> core::result::Result<CachedSiteKey, ApiError> {
 	if !force_refresh
 		&& let Some(raw) = settings::cached_site_key()
 		&& let Some(cached) = CachedSiteKey::deserialize(&raw)
@@ -150,6 +205,106 @@ fn load_or_extract_key(base_url: &str, force_refresh: bool) -> core::result::Res
 		.map_err(|e| ApiError::Other(format!("{e:?}")))
 }
 
+pub fn build_signed_api_url(
+	base_url: &str,
+	api_path: &str,
+	params: &[(String, String)],
+	key: &SiteKey,
+) -> String {
+	let base = base_url.trim_end_matches('/');
+	let sig = key.sign(api_path, params);
+	let mut qs = QueryParameters::new();
+	for (k, v) in params {
+		qs.push(k, Some(v));
+	}
+	qs.push("_", Some(&sig));
+	format!("{base}/api/v1{api_path}?{qs}")
+}
+
+fn resolve_referer(base_url: &str, referer_path: &str) -> String {
+	let base = base_url.trim_end_matches('/');
+	if referer_path.starts_with("http") {
+		referer_path.to_string()
+	} else {
+		format!("{base}{referer_path}")
+	}
+}
+
+fn build_signed_api_request(
+	base: &str,
+	api_path: &str,
+	params: &[(String, String)],
+	key: &SiteKey,
+	referer: &str,
+	waf_pass: Option<&str>,
+) -> core::result::Result<Request, ApiError> {
+	let url = build_signed_api_url(base, api_path, params, key);
+	let mut req = Request::get(&url)
+		.map_err(|e| ApiError::Other(format!("{e:?}")))?
+		.header("User-Agent", USER_AGENT)
+		.header("Accept", "application/json")
+		.header("X-Requested-With", "XMLHttpRequest")
+		.header("X-Rt", "0")
+		.header("Referer", referer);
+	if let Some(token) = waf_pass.filter(|t| !t.trim().is_empty()) {
+		req = req.header("Cookie", &format!("waf_pass={token}"));
+	}
+	Ok(req)
+}
+
+fn decode_signed_payload<T: DeserializeOwned>(
+	cached: &CachedSiteKey,
+	status: i32,
+	build_id: Option<&str>,
+	enc_header: Option<&str>,
+	raw_body: String,
+) -> PayloadOutcome<T> {
+	if (200..300).contains(&status) {
+		if let Some(bid) = build_id.map(str::trim).filter(|s| !s.is_empty())
+			&& site_key::is_newer_build(bid, &cached.build)
+		{
+			settings::set_cached_site_key(None);
+		}
+		let payload = if enc_header == Some("2") {
+			let wrapper = match serde_json::from_str::<EncryptedBody>(&raw_body) {
+				Ok(w) => w,
+				Err(e) => return PayloadOutcome::Fatal(format!("Encrypted wrapper JSON error: {e}")),
+			};
+			match cached.key.decrypt(&wrapper.e) {
+				Ok(p) => p,
+				Err(e) => return PayloadOutcome::Fatal(format!("{e:?}")),
+			}
+		} else {
+			raw_body
+		};
+		return match serde_json::from_str::<T>(&payload) {
+			Ok(parsed) => {
+				settings::mark_verified(true);
+				PayloadOutcome::Ok(parsed)
+			}
+			Err(e) => PayloadOutcome::Fatal(format!("API JSON parse error: {e}")),
+		};
+	}
+
+	let refusal = serde_json::from_str::<ApiRefusal>(&raw_body).ok();
+	let err_str = refusal
+		.as_ref()
+		.and_then(|r| r.error.as_deref())
+		.unwrap_or("");
+	let code_str = refusal.as_ref().and_then(|r| r.code_str());
+
+	if err_str == "captcha_required" {
+		return PayloadOutcome::CaptchaRequired;
+	}
+	if matches!(code_str.as_deref(), Some("key_retired" | "invalid_token")) {
+		return PayloadOutcome::KeyRetired;
+	}
+	if status == 502 {
+		return PayloadOutcome::GatewayRetry;
+	}
+	PayloadOutcome::Fatal(format!("Comix API returned status {status}"))
+}
+
 pub fn call_signed_api<T: DeserializeOwned>(
 	base_url: &str,
 	api_path: &str,
@@ -157,98 +312,167 @@ pub fn call_signed_api<T: DeserializeOwned>(
 	referer_path: &str,
 ) -> core::result::Result<T, ApiError> {
 	let base = base_url.trim_end_matches('/');
+	let referer = resolve_referer(base, referer_path);
 	let mut key_refreshed = false;
 	let mut gateway_retried = false;
 
 	loop {
-		let cached = load_or_extract_key(base, key_refreshed)?;
-		let sig = cached.key.sign(api_path, params);
+		let cached = load_or_extract_site_key(base, key_refreshed)?;
+		let waf_pass = settings::waf_pass_for(base);
+		let req = build_signed_api_request(
+			base,
+			api_path,
+			params,
+			&cached.key,
+			&referer,
+			waf_pass.as_deref(),
+		)?;
 
-		let mut qs = QueryParameters::new();
-		for (k, v) in params {
-			qs.push(k, Some(v));
-		}
-		qs.push("_", Some(&sig));
-		let url = format!("{base}/api/v1{api_path}?{qs}");
-
-		let referer = if referer_path.starts_with("http") {
-			referer_path.to_string()
-		} else {
-			format!("{base}{referer_path}")
-		};
-
-		let mut req = Request::get(&url)
-			.map_err(|e| ApiError::Other(format!("{e:?}")))?
-			.header("User-Agent", USER_AGENT)
-			.header("Accept", "application/json")
-			.header("X-Requested-With", "XMLHttpRequest")
-			.header("X-Rt", "0")
-			.header("Referer", &referer);
-
-		if let Some(token) = settings::waf_pass_for(base) {
-			req = req.header("Cookie", &format!("waf_pass={token}"));
-		}
-
-		let resp = req
-			.send()
-			.map_err(|e| ApiError::Other(format!("{e:?}")))?;
+		let resp = req.send().map_err(|e| ApiError::Other(format!("{e:?}")))?;
 		capture_waf_pass(&resp, base);
 
 		let status = resp.status_code();
-		if (200..300).contains(&status) {
-			if let Some(build_id) = resp.get_header("x-build-id")
-				&& site_key::is_newer_build(&build_id, &cached.build)
-			{
-				settings::set_cached_site_key(None);
-			}
-			let encrypted = resp.get_header("x-enc").as_deref() == Some("2");
-			let raw_body = resp
-				.get_string()
-				.map_err(|e| ApiError::Other(format!("{e:?}")))?;
-			let payload = if encrypted {
-				let wrapper = serde_json::from_str::<EncryptedBody>(&raw_body)
-					.map_err(|e| ApiError::Other(format!("Encrypted wrapper JSON error: {e}")))?;
-				cached
-					.key
-					.decrypt(&wrapper.e)
-					.map_err(|e| ApiError::Other(format!("{e:?}")))?
-			} else {
-				raw_body
-			};
-			let parsed = serde_json::from_str::<T>(&payload)
-				.map_err(|e| ApiError::Other(format!("API JSON parse error: {e}")))?;
-			settings::mark_verified(true);
-			return Ok(parsed);
-		}
-
+		let build_id = resp.get_header("x-build-id");
+		let enc_header = resp.get_header("x-enc");
 		let body = resp.get_string().unwrap_or_default();
-		let refusal = serde_json::from_str::<ApiRefusal>(&body).ok();
-		let err_str = refusal
-			.as_ref()
-			.and_then(|r| r.error.as_deref())
-			.unwrap_or("");
-		let code_str = refusal.as_ref().and_then(|r| r.code_str());
 
-		if err_str == "captcha_required" {
-			return Err(ApiError::CaptchaRequired);
+		match decode_signed_payload::<T>(
+			&cached,
+			status,
+			build_id.as_deref(),
+			enc_header.as_deref(),
+			body,
+		) {
+			PayloadOutcome::Ok(parsed) => return Ok(parsed),
+			PayloadOutcome::CaptchaRequired => return Err(ApiError::CaptchaRequired),
+			PayloadOutcome::KeyRetired if !key_refreshed => {
+				settings::set_cached_site_key(None);
+				key_refreshed = true;
+			}
+			PayloadOutcome::KeyRetired => {
+				return Err(ApiError::Other("Comix signing key retired".into()));
+			}
+			PayloadOutcome::GatewayRetry if !gateway_retried => {
+				sleep(1);
+				gateway_retried = true;
+			}
+			PayloadOutcome::GatewayRetry => {
+				return Err(ApiError::Other("Comix API returned status 502".into()));
+			}
+			PayloadOutcome::Fatal(msg) => return Err(ApiError::Other(msg)),
 		}
-		if matches!(code_str.as_deref(), Some("key_retired" | "invalid_token")) && !key_refreshed {
-			settings::set_cached_site_key(None);
-			key_refreshed = true;
-			continue;
-		}
-		if status == 502 && !gateway_retried {
-			sleep(1);
-			gateway_retried = true;
-			continue;
-		}
-		return Err(ApiError::Other(format!("Comix API returned status {status}")));
 	}
 }
 
-/// Waits for the security check to clear, then reloads `url` and waits for the real page.
-/// Fails with `WAF_ERROR_MSG` if the check needs manual interaction or never clears.
-fn recover_from_waf(wv: &WebView, url: &str, wait_for_initial_data: bool) -> Result<()> {
+pub fn call_signed_api_batch<T: DeserializeOwned>(
+	base_url: &str,
+	requests: &[(&str, Vec<(String, String)>)],
+	referer_path: &str,
+) -> core::result::Result<Vec<T>, ApiError> {
+	if requests.is_empty() {
+		return Ok(Vec::new());
+	}
+	let base = base_url.trim_end_matches('/');
+	let referer = resolve_referer(base, referer_path);
+	let mut out = Vec::with_capacity(requests.len());
+	let mut key_refreshed = false;
+
+	for chunk in requests.chunks(4) {
+		let mut gateway_retried = false;
+		loop {
+			let cached = load_or_extract_site_key(base, key_refreshed)?;
+			let waf_pass = settings::waf_pass_for(base);
+			let mut reqs = Vec::with_capacity(chunk.len());
+			for (api_path, params) in chunk {
+				reqs.push(build_signed_api_request(
+					base,
+					api_path,
+					params,
+					&cached.key,
+					&referer,
+					waf_pass.as_deref(),
+				)?);
+			}
+
+			let responses = Request::send_all(reqs);
+			if responses.len() != chunk.len() {
+				return Err(ApiError::Other("Mismatched Comix batch response count".into()));
+			}
+
+			let mut chunk_results = Vec::with_capacity(chunk.len());
+			let mut retry_reason: Option<PayloadOutcome<T>> = None;
+
+			for resp_res in responses {
+				let resp = resp_res.map_err(|e| ApiError::Other(format!("{e:?}")))?;
+				capture_waf_pass(&resp, base);
+				let status = resp.status_code();
+				let build_id = resp.get_header("x-build-id");
+				let enc_header = resp.get_header("x-enc");
+				let body = resp.get_string().unwrap_or_default();
+
+				match decode_signed_payload::<T>(
+					&cached,
+					status,
+					build_id.as_deref(),
+					enc_header.as_deref(),
+					body,
+				) {
+					PayloadOutcome::Ok(val) => chunk_results.push(val),
+					other => {
+						retry_reason = Some(other);
+						break;
+					}
+				}
+			}
+
+			match retry_reason {
+				None => {
+					out.extend(chunk_results);
+					break;
+				}
+				Some(PayloadOutcome::CaptchaRequired) => return Err(ApiError::CaptchaRequired),
+				Some(PayloadOutcome::KeyRetired) if !key_refreshed => {
+					settings::set_cached_site_key(None);
+					key_refreshed = true;
+				}
+				Some(PayloadOutcome::KeyRetired) => {
+					return Err(ApiError::Other("Comix signing key retired".into()));
+				}
+				Some(PayloadOutcome::GatewayRetry) if !gateway_retried => {
+					sleep(1);
+					gateway_retried = true;
+				}
+				Some(PayloadOutcome::GatewayRetry) => {
+					return Err(ApiError::Other("Comix API returned status 502".into()));
+				}
+				Some(PayloadOutcome::Fatal(msg)) => return Err(ApiError::Other(msg)),
+				Some(PayloadOutcome::Ok(_)) => unreachable!(),
+			}
+		}
+	}
+
+	Ok(out)
+}
+
+fn recover_from_waf_inner(
+	wv: &WebView,
+	url: &str,
+	wait_for_initial_data: bool,
+	wait_for_challenge_load: bool,
+) -> Result<()> {
+	if wait_for_challenge_load {
+		let timer = JsContext::new();
+		for _ in 0..12 {
+			sleep_ms(&timer, 150);
+			if let Ok(raw) = wv.eval(READY_PROBE_JS)
+				&& let Ok(probe) = serde_json::from_str::<ReadyProbe>(&raw)
+				&& (probe.waf || probe.href != url)
+			{
+				break;
+			}
+		}
+	}
+
 	let mut cleared = false;
 	for _ in 0..WAF_AUTO_PASS_SECS {
 		sleep(1);
@@ -280,6 +504,12 @@ fn recover_from_waf(wv: &WebView, url: &str, wait_for_initial_data: bool) -> Res
 	}
 }
 
+/// Waits for the security check to clear, then reloads `url` and waits for the real page.
+/// Fails with `WAF_ERROR_MSG` if the check needs manual interaction or never clears.
+fn recover_from_waf(wv: &WebView, url: &str, wait_for_initial_data: bool) -> Result<()> {
+	recover_from_waf_inner(wv, url, wait_for_initial_data, false)
+}
+
 /// Opens `url` in a fresh WebView, recovering from a security check when possible.
 fn open_page(url: &str, wait_for_initial_data: bool) -> Result<WebView> {
 	let wv = WebView::new();
@@ -294,9 +524,15 @@ fn open_page(url: &str, wait_for_initial_data: bool) -> Result<WebView> {
 	Ok(wv)
 }
 
+fn open_lightweight_origin(base_url: &str) -> Result<WebView> {
+	let robots_url = format!("{}/robots.txt", base_url.trim_end_matches('/'));
+	open_page(&robots_url, false)
+}
+
 fn poll_webview_result<T: DeserializeOwned>(wv: &WebView, max_secs: i32) -> Result<Polled<T>> {
-	const FAST_STEPS: i32 = 45;
-	sleep_ms(45);
+	const FAST_STEPS: i32 = 120;
+	let timer = JsContext::new();
+	sleep_ms(&timer, 20);
 	for step in 0..(FAST_STEPS + max_secs) {
 		if let Ok(raw) = wv.eval(POLL_RESULT_JS)
 			&& let Ok(state) = serde_json::from_str::<PollState>(&raw)
@@ -315,7 +551,7 @@ fn poll_webview_result<T: DeserializeOwned>(wv: &WebView, max_secs: i32) -> Resu
 					.map_err(|e| error!("Failed to parse Comix WebView result: {e}"));
 			}
 		}
-		pause_poll(step, FAST_STEPS);
+		pause_poll(&timer, step, FAST_STEPS);
 	}
 	bail!("Timed out waiting for Comix page data")
 }
@@ -339,6 +575,161 @@ fn run_script<T: DeserializeOwned>(
 	}
 	settings::mark_verified(false);
 	bail!("{WAF_ERROR_MSG}")
+}
+
+fn run_wv_signed_batch<T: DeserializeOwned>(
+	wv: &WebView,
+	base_url: &str,
+	requests: &[(&str, Vec<(String, String)>)],
+) -> Result<Vec<T>> {
+	if requests.is_empty() {
+		return Ok(Vec::new());
+	}
+	let base = base_url.trim_end_matches('/');
+	let robots_url = format!("{base}/robots.txt");
+	let challenge_url = format!("{base}/@waf/challenge");
+	let mut key_refreshed = false;
+	let mut waf_retried = false;
+	let mut gateway_retried = false;
+
+	loop {
+		let cached = load_or_extract_site_key(base, key_refreshed).map_err(|e| match e {
+			ApiError::CaptchaRequired => error!("{WAF_ERROR_MSG}"),
+			ApiError::Other(msg) => error!("{msg}"),
+		})?;
+
+		let urls: Vec<String> = requests
+			.iter()
+			.map(|(api_path, params)| build_signed_api_url(base, api_path, params, &cached.key))
+			.collect();
+		let urls_json = serde_json::to_string(&urls)
+			.map_err(|e| error!("Failed to serialize Comix API URLs: {e}"))?;
+		let script = WV_FETCH_BATCH_JS.replace("__URLS_JSON__", &urls_json);
+
+		let items: Vec<WvFetchItem> = run_script(
+			wv,
+			&robots_url,
+			&script,
+			"Failed to start Comix WebView API fetch",
+			25,
+		)?;
+		if items.len() != requests.len() {
+			bail!("Unexpected Comix WebView API batch response count");
+		}
+
+		let mut out = Vec::with_capacity(items.len());
+		let mut retry_reason: Option<PayloadOutcome<T>> = None;
+
+		for item in items {
+			let bid = (!item.build_id.is_empty()).then_some(item.build_id.as_str());
+			let enc = (!item.enc.is_empty()).then_some(item.enc.as_str());
+			match decode_signed_payload::<T>(&cached, item.status, bid, enc, item.body) {
+				PayloadOutcome::Ok(val) => out.push(val),
+				other => {
+					retry_reason = Some(other);
+					break;
+				}
+			}
+		}
+
+		match retry_reason {
+			None => return Ok(out),
+			Some(PayloadOutcome::CaptchaRequired) if !waf_retried => {
+				wv.load(Request::get(&challenge_url)?)?;
+				recover_from_waf_inner(wv, &robots_url, false, true)?;
+				waf_retried = true;
+			}
+			Some(PayloadOutcome::CaptchaRequired) => {
+				settings::mark_verified(false);
+				bail!("{WAF_ERROR_MSG}");
+			}
+			Some(PayloadOutcome::KeyRetired) if !key_refreshed => {
+				settings::set_cached_site_key(None);
+				key_refreshed = true;
+			}
+			Some(PayloadOutcome::KeyRetired) => {
+				bail!("Comix signing key retired");
+			}
+			Some(PayloadOutcome::GatewayRetry) if !gateway_retried => {
+				sleep(1);
+				gateway_retried = true;
+			}
+			Some(PayloadOutcome::GatewayRetry) => {
+				bail!("Comix API returned status 502");
+			}
+			Some(PayloadOutcome::Fatal(msg)) => bail!("{msg}"),
+			Some(PayloadOutcome::Ok(_)) => unreachable!(),
+		}
+	}
+}
+
+pub fn call_signed_api_in_webview<T: DeserializeOwned>(
+	base_url: &str,
+	api_path: &str,
+	params: &[(String, String)],
+) -> Result<T> {
+	let wv = open_lightweight_origin(base_url)?;
+	let mut res: Vec<T> = run_wv_signed_batch(&wv, base_url, &[(api_path, params.to_vec())])?;
+	res.pop()
+		.ok_or_else(|| error!("Empty Comix WebView API response"))
+}
+
+pub fn fetch_chapters_in_webview(base_url: &str, hid: &str) -> Result<Vec<HarvestedChapter>> {
+	let wv = open_lightweight_origin(base_url)?;
+	let api_path = format!("/manga/{hid}/chapters");
+	let page1_params = vec![
+		("page".into(), "1".into()),
+		("limit".into(), "100".into()),
+		("order[number]".into(), "desc".into()),
+	];
+
+	let mut first_batch: Vec<ApiResponse<ChapterItems>> =
+		run_wv_signed_batch(&wv, base_url, &[(&api_path, page1_params)])?;
+	let Some(first) = first_batch.pop() else {
+		bail!("Empty Comix WebView chapters response");
+	};
+
+	let last_page = first.result.meta.last_page;
+	let mut all: Vec<HarvestedChapter> = first
+		.result
+		.items
+		.into_iter()
+		.map(ApiChapter::into_harvested)
+		.collect();
+
+	if last_page > 1 {
+		let rest_reqs: Vec<(String, Vec<(String, String)>)> = (2..=last_page)
+			.map(|page| {
+				(
+					api_path.clone(),
+					vec![
+						("page".into(), page.to_string()),
+						("limit".into(), "100".into()),
+						("order[number]".into(), "desc".into()),
+					],
+				)
+			})
+			.collect();
+		for chunk in rest_reqs.chunks(6) {
+			let chunk_refs: Vec<(&str, Vec<(String, String)>)> = chunk
+				.iter()
+				.map(|(p, q)| (p.as_str(), q.clone()))
+				.collect();
+			let batch_res: Vec<ApiResponse<ChapterItems>> =
+				run_wv_signed_batch(&wv, base_url, &chunk_refs)?;
+			for page_res in batch_res {
+				all.extend(
+					page_res
+						.result
+						.items
+						.into_iter()
+						.map(ApiChapter::into_harvested),
+				);
+			}
+		}
+	}
+
+	Ok(all)
 }
 
 fn try_http_initial_data(url: &str) -> Option<InitialData> {

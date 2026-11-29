@@ -25,7 +25,7 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 | Source | ID | Version | Languages | Min. Aidoku | Base URL | Notes |
 |---|---|---:|---|---:|---|---|
 | Atsumaru | `en.atsumaru` | `v12` | `en` | `0.7.1` | https://atsu.moe | Direct JSON API |
-| Comix | `en.comix` | `v37` | `en` | `0.8.4` | https://comix.to | Ported Mihon `SiteKey`/`ApicoreKey` direct signed API + `x-enc` v2 decryption + `altHosts` fallback, with WebView SPA harvesters & `waf_pass` fallback |
+| Comix | `en.comix` | `v38` | `en` | `0.8.4` | https://comix.to | Fast signed API (`SiteKey`/`ApicoreKey`, `x-enc` v2) + parallel chapters & lightweight `/robots.txt` WebView signed-API fallback |
 | Kagane | `multi.kagane` | `v26` | 15 languages | `0.7.1` | https://kagane.moe | Multi-language manhwa & manga |
 | MANGA Plus | `multi.mangaplus` | `v6` | 9 languages | `0.7.2` | https://mangaplus.shueisha.co.jp | Official Shueisha releases |
 | Mangaball | `multi.mangaball` | `v15` | 34 languages (incl. `uk`) | `0.7.1` | https://mangaball.com | Multi-CDN poster fallback & `.512.jpg` cover optimization |

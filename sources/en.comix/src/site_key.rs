@@ -354,13 +354,26 @@ fn resolve_script_url(base: &str, rel: &str) -> String {
 }
 
 fn find_main_script_src(html: &str) -> Option<String> {
-	let pos = html.find("/dist/main-")?;
-	let before = &html[..pos];
-	let quote_start = before.rfind(['"', '\''])?;
-	let quote_char = html.as_bytes()[quote_start] as char;
-	let after = &html[quote_start + 1..];
-	let quote_end = after.find(quote_char)?;
-	Some(after[..quote_end].to_string())
+	let needle = "/dist/main-";
+	let mut cursor = 0;
+	while let Some(rel) = html[cursor..].find(needle) {
+		let pos = cursor + rel;
+		if let Some(quote_start) = html[..pos].rfind(['"', '\'']) {
+			let quote_char = html.as_bytes()[quote_start] as char;
+			let after = &html[quote_start + 1..];
+			if let Some(quote_end) = after.find(quote_char) {
+				let candidate = &after[..quote_end];
+				let clean = candidate.split(['?', '#']).next().unwrap_or(candidate);
+				if clean.ends_with(".js") {
+					return Some(candidate.to_string());
+				}
+				cursor = quote_start + 1 + quote_end + 1;
+				continue;
+			}
+		}
+		cursor = pos + needle.len();
+	}
+	None
 }
 
 fn extract_build_id(main_url: &str) -> Option<String> {

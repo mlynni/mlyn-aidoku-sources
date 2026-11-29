@@ -156,29 +156,89 @@ fn fetch_chapters_api(
 	referer_path: &str,
 ) -> core::result::Result<Vec<HarvestedChapter>, web::ApiError> {
 	let api_path = format!("/manga/{hid}/chapters");
-	let mut all: Vec<HarvestedChapter> = Vec::new();
-	let mut page = 1;
-	loop {
-		let params = vec![
-			("page".into(), page.to_string()),
-			("limit".into(), "100".into()),
-			("order[number]".into(), "desc".into()),
-			("v".into(), "0".into()),
-			("w".into(), "0".into()),
-		];
-		let res: ApiResponse<ChapterItems> =
-			web::call_signed_api(base_url, &api_path, &params, referer_path)?;
-		let last_page = res.result.meta.last_page;
-		if res.result.items.is_empty() {
-			break;
+	let page1_params = vec![
+		("page".into(), "1".into()),
+		("limit".into(), "100".into()),
+		("order[number]".into(), "desc".into()),
+	];
+	let first: ApiResponse<ChapterItems> =
+		web::call_signed_api(base_url, &api_path, &page1_params, referer_path)?;
+	let last_page = first.result.meta.last_page;
+	let mut all: Vec<HarvestedChapter> = first
+		.result
+		.items
+		.into_iter()
+		.map(ApiChapter::into_harvested)
+		.collect();
+
+	if last_page > 1 {
+		let rest_params: Vec<Vec<(String, String)>> = (2..=last_page)
+			.map(|page| {
+				vec![
+					("page".into(), page.to_string()),
+					("limit".into(), "100".into()),
+					("order[number]".into(), "desc".into()),
+				]
+			})
+			.collect();
+		let batch_reqs: Vec<(&str, Vec<(String, String)>)> = rest_params
+			.iter()
+			.map(|params| (api_path.as_str(), params.clone()))
+			.collect();
+
+		match web::call_signed_api_batch::<ApiResponse<ChapterItems>>(
+			base_url,
+			&batch_reqs,
+			referer_path,
+		) {
+			Ok(pages) => {
+				for page_res in pages {
+					all.extend(
+						page_res
+							.result
+							.items
+							.into_iter()
+							.map(ApiChapter::into_harvested),
+					);
+				}
+			}
+			Err(web::ApiError::CaptchaRequired) => return Err(web::ApiError::CaptchaRequired),
+			Err(_) => {
+				for params in &rest_params {
+					let res: ApiResponse<ChapterItems> =
+						web::call_signed_api(base_url, &api_path, params, referer_path)?;
+					if res.result.items.is_empty() {
+						break;
+					}
+					all.extend(res.result.items.into_iter().map(ApiChapter::into_harvested));
+				}
+			}
 		}
-		all.extend(res.result.items.into_iter().map(ApiChapter::into_harvested));
-		if page >= last_page {
-			break;
-		}
-		page += 1;
 	}
+
 	Ok(all)
+}
+
+fn map_api_pages(pages_dto: ApiChapterPages) -> Vec<Page> {
+	pages_dto
+		.items
+		.iter()
+		.enumerate()
+		.map(|(index, p)| {
+			let mut context = PageContext::new();
+			context.insert("url".into(), p.url.clone());
+			if let Some(host) = extract_url_host(&p.url) {
+				let alt_hosts = pages_dto.alt_hosts(host, index);
+				if !alt_hosts.is_empty() {
+					context.insert("alt_hosts".into(), alt_hosts.join(","));
+				}
+			}
+			Page {
+				content: PageContent::url_context(p.url.clone(), context),
+				..Default::default()
+			}
+		})
+		.collect()
 }
 
 fn extract_url_host(url: &str) -> Option<&str> {
@@ -610,7 +670,15 @@ impl Source for Comix {
 
 		let mut chapters_done = !needs_chapters;
 		if needs_chapters {
-			if let Ok(chapters) = fetch_chapters_api(&base_url, &manga.key, &title_path) {
+			let fetched = match fetch_chapters_api(&base_url, &manga.key, &title_path) {
+				Ok(chapters) => Some(chapters),
+				Err(_) => match web::fetch_chapters_in_webview(&base_url, &manga.key) {
+					Ok(chapters) => Some(chapters),
+					Err(e) if web::is_waf_error(&e) => return Err(e),
+					Err(_) => None,
+				},
+			};
+			if let Some(chapters) = fetched {
 				let res = ChaptersHarvestResult {
 					hid: Some(manga.key.clone()),
 					count: chapters.len(),
@@ -673,33 +741,29 @@ impl Source for Comix {
 			.clone()
 			.unwrap_or_else(|| format!("/title/{}", manga.key));
 
+		let chapter_api_path = format!("/chapters/{}", chapter.key);
+		let chapter_api_params = [("v".into(), "0".into()), ("w".into(), "0".into())];
+
 		if let Ok(res) = web::call_signed_api::<ApiResponse<ChapterPagesResult>>(
 			&base_url,
-			&format!("/chapters/{}", chapter.key),
-			&[("v".into(), "0".into()), ("w".into(), "0".into())],
+			&chapter_api_path,
+			&chapter_api_params,
 			&referer_path,
 		) && !res.result.pages.items.is_empty()
 		{
-			let pages_dto = res.result.pages;
-			return Ok(pages_dto
-				.items
-				.iter()
-				.enumerate()
-				.map(|(index, p)| {
-					let mut context = PageContext::new();
-					context.insert("url".into(), p.url.clone());
-					if let Some(host) = extract_url_host(&p.url) {
-						let alt_hosts = pages_dto.alt_hosts(host, index);
-						if !alt_hosts.is_empty() {
-							context.insert("alt_hosts".into(), alt_hosts.join(","));
-						}
-					}
-					Page {
-						content: PageContent::url_context(p.url.clone(), context),
-						..Default::default()
-					}
-				})
-				.collect());
+			return Ok(map_api_pages(res.result.pages));
+		}
+
+		match web::call_signed_api_in_webview::<ApiResponse<ChapterPagesResult>>(
+			&base_url,
+			&chapter_api_path,
+			&chapter_api_params,
+		) {
+			Ok(res) if !res.result.pages.items.is_empty() => {
+				return Ok(map_api_pages(res.result.pages));
+			}
+			Err(e) if web::is_waf_error(&e) => return Err(e),
+			_ => {}
 		}
 
 		let chapter_url = if let Some(path) = valid_chapter_path {
