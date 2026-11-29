@@ -23,6 +23,11 @@ Use the unified CLI (`node scripts/mhaid.mjs` or `npm run ...`):
    node scripts/mhaid.mjs pull-pages
    ```
 
+## Porting & Verification Rules
+- Always port new or changed Mihon preferences and filters into `res/settings.json` / `res/filters.json` + Rust settings while preserving existing keys, defaults, and Aidoku 0.8.4 compatibility.
+- When translating CSS selectors (such as `script[src*='/dist/main-']`) into Rust substring searches, always match the exact tag/extension (`.js` vs `.css`) and verify the exact Rust logic against live site HTML/JSON rather than relying on silent fallbacks.
+- Add offline `#[test]` unit tests for non-trivial parsers, crypto, and key extractors (run automatically in CI via `cargo test --lib --target x86_64-unknown-linux-gnu` alongside `aidoku verify`).
+
 ## Verification
 Always validate manifest, settings/filters schemas, 0.8.4 compatibility, and `.aix` package integrity before pushing:
 ```bash

@@ -43,6 +43,23 @@ jobs:
 
       - uses: ./.github/actions/install-aidoku-cli
 
+      - name: Run Rust unit tests
+        run: |
+          set -euo pipefail
+
+          for source in sources/*; do
+            [[ -f "$source/Cargo.toml" ]] || continue
+
+            if grep -rqE '^\s*#\[test\]' "$source/src"; then
+              echo "::group::Testing $source"
+              (
+                cd "$source"
+                cargo test --lib --target x86_64-unknown-linux-gnu
+              )
+              echo "::endgroup::"
+            fi
+          done
+
       - name: Build sources
         run: |
           set -euo pipefail
@@ -58,6 +75,9 @@ jobs:
             echo "::endgroup::"
           done
 
+      - name: Verify built packages
+        run: aidoku verify sources/*/package.aix
+
       - name: Build source list
         run: |
           rm -f public/sources/*.aix public/icons/*.png
@@ -68,7 +88,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "24"
-      - run: node scripts/build-repo.mjs
+      - run: |
+          node scripts/build-repo.mjs
+          node scripts/build-repo.mjs --verify
 
       - name: Deploy to GitHub Pages
         uses: JamesIves/github-pages-deploy-action@v4.7.2

@@ -97,6 +97,24 @@ jobs:
             echo "any_changed=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Run Rust unit tests
+        if: steps.changes.outputs.sources_changed == 'true'
+        run: |
+          set -euo pipefail
+
+          for source in sources/*; do
+            [[ -f "$source/Cargo.toml" ]] || continue
+
+            if grep -rqE '^\s*#\[test\]' "$source/src"; then
+              echo "::group::Testing $source"
+              (
+                cd "$source"
+                cargo test --lib --target x86_64-unknown-linux-gnu
+              )
+              echo "::endgroup::"
+            fi
+          done
+
       - name: Build sources
         if: steps.changes.outputs.sources_changed == 'true'
         run: |
@@ -112,6 +130,10 @@ jobs:
             )
             echo "::endgroup::"
           done
+
+      - name: Verify built packages
+        if: steps.changes.outputs.sources_changed == 'true'
+        run: aidoku verify sources/*/package.aix
 
       - name: Build & verify source list
         if: steps.changes.outputs.sources_changed == 'true'

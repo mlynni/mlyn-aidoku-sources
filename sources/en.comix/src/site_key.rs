@@ -492,3 +492,91 @@ pub fn extract_site_key(base_url: &str, waf_pass: Option<&str>) -> Result<Cached
 	settings::set_cached_site_key(Some(&cached.serialize()));
 	Ok(cached)
 }
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn find_main_script_src_skips_css_and_picks_js() {
+		let html = r#"<!doctype html><html><head>
+			<link rel="stylesheet" href="/assets/build/35595e3de3c99889c1aa70/dist/main-tp8rcx-BcNwxsvE.css">
+			<script type="module" src="/assets/build/35595e3de3c99889c1aa70/dist/main-tp8rcx-Dp0Yxwsy.js"></script>
+		</head></html>"#;
+		assert_eq!(
+			find_main_script_src(html).as_deref(),
+			Some("/assets/build/35595e3de3c99889c1aa70/dist/main-tp8rcx-Dp0Yxwsy.js")
+		);
+	}
+
+	#[test]
+	fn extract_build_id_and_compare() {
+		assert_eq!(
+			extract_build_id("/assets/build/35595e3de3c99889c1aa70/dist/main-tp8rcx-Dp0Yxwsy.js")
+				.as_deref(),
+			Some("tp8rcx")
+		);
+		assert!(is_newer_build("tp8rcx", "toq8ov"));
+		assert!(!is_newer_build("toq8ov", "tp8rcx"));
+	}
+
+	#[test]
+	fn canonical_and_sign_and_decrypt_roundtrip() {
+		let material: Vec<u8> = (0..MATERIAL_SIZE)
+			.map(|i| (i.wrapping_mul(37).wrapping_add(13)) as u8)
+			.collect();
+		let key = SiteKey::of("c75".into(), &material).unwrap();
+
+		let params = vec![
+			("page".into(), "1".into()),
+			("content_rating[]".into(), "safe".into()),
+			("content_rating[]".into(), "suggestive".into()),
+			("_".into(), "ignored".into()),
+		];
+		assert_eq!(
+			canonical("/api/v1/manga", &params),
+			"/manga?content_rating[0]=safe&content_rating[1]=suggestive&page=1"
+		);
+
+		let sig = key.sign("/manga", &params);
+		assert!(sig.starts_with("c75."));
+		let sig_part = sig.strip_prefix("c75.").unwrap();
+		assert_eq!(sig_part.len(), 16);
+
+		let plain = br#"{"status":"ok","items":[1,2,3]}"#;
+		let start: u16 = 1300;
+		let rot = (start as usize) % MASK_SIZE;
+		let mut raw = Vec::with_capacity(2 + plain.len());
+		raw.push((start >> 8) as u8);
+		raw.push((start & 0xFF) as u8);
+		for (i, &b) in plain.iter().enumerate() {
+			raw.push(b ^ material[64 + ((rot + i) % MASK_SIZE)]);
+		}
+		let encoded = encode_base64url_nopad(&raw);
+		assert_eq!(
+			key.decrypt(&encoded).unwrap(),
+			r#"{"status":"ok","items":[1,2,3]}"#
+		);
+
+		let serialized = CachedSiteKey {
+			key: key.clone(),
+			build: "tp8rcx".into(),
+		}
+		.serialize();
+		let restored = CachedSiteKey::deserialize(&serialized).unwrap();
+		assert_eq!(restored.build, "tp8rcx");
+		assert_eq!(restored.key.id, "c75");
+		assert_eq!(restored.key.sign("/manga", &params), sig);
+	}
+
+	#[test]
+	fn rewrite_apicore_rewrites_midfile_import_and_strips_export() {
+		let src = r#"var x=1;import{n as Ko,r as Ks,t as KR}from"./chunk-abc.js";var Gj=hW;export{Gj as default};"#;
+		let out = rewrite_apicore(src);
+		assert!(!out.contains("import{"));
+		assert!(!out.contains("export{"));
+		assert!(out.contains("var x=1;"));
+		assert!(out.contains("const Ko=globalThis.__n,Ks=globalThis.__r,KR=globalThis.__t;"));
+		assert!(out.contains("var Gj=hW;"));
+	}
+}

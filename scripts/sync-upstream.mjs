@@ -26,9 +26,38 @@ let cachedDiscoveredModels;
 
 const MAX_CRATE_FILE_CHARS = 45_000;
 const MAX_DIFF_CHARS = 100_000;
+const MAX_AIDOKU_DIFF_CHARS = 60_000;
 const MAX_MIHON_FILES_CHARS = 180_000;
 const MAX_ERROR_CHARS = 12_000;
 const MAX_COMPILE_ATTEMPTS = 3;
+
+const VALID_SETTING_TYPES = new Set([
+	"group",
+	"switch",
+	"select",
+	"multi-select",
+	"text",
+	"stepper",
+	"login",
+	"button",
+	"link",
+	"segment",
+	"page",
+	"editable-list",
+	"picker",
+]);
+
+const VALID_FILTER_TYPES = new Set([
+	"text",
+	"sort",
+	"check",
+	"select",
+	"multi-select",
+	"note",
+	"genre",
+	"group",
+	"range",
+]);
 
 const FORBIDDEN_084_WEBVIEW_RE =
 	/\.(eval_async|add_user_script|set_rule_list|get_cookies|delete_cookie|delete_all_cookies)\s*\(/g;
@@ -319,18 +348,96 @@ function isBefore090(versionStr) {
 	return major === 0 && minor < 9;
 }
 
+function validateUiSchema(items, spec, errors) {
+	if (!Array.isArray(items)) {
+		errors.push(`${spec.file} root must be a JSON array`);
+		return;
+	}
+	const [keyA, keyB] = spec.pairKeys;
+	const walk = (list) => {
+		for (const item of list) {
+			if (!item || typeof item !== "object" || Array.isArray(item)) {
+				errors.push(`${spec.file} contains a non-object entry`);
+				continue;
+			}
+			const label = item[spec.nameKeys[0]] || item[spec.nameKeys[1]] || "?";
+			if (typeof item.type !== "string" || !spec.validTypes.has(item.type)) {
+				errors.push(`${spec.file}: invalid type "${String(item.type || "")}" on "${label}"`);
+			}
+			if (
+				spec.requiredGroupChild &&
+				item.type === "group" &&
+				spec.childKey in item &&
+				!Array.isArray(item[spec.childKey])
+			) {
+				errors.push(`${spec.file}: group "${label}" has non-array ${spec.childKey}`);
+			}
+			if (
+				Array.isArray(item[keyA]) &&
+				Array.isArray(item[keyB]) &&
+				item[keyA].length !== item[keyB].length
+			) {
+				errors.push(
+					`${spec.file}: "${label}" has mismatched ${keyA} (${item[keyA].length}) and ${keyB} (${item[keyB].length}) lengths`
+				);
+			}
+			if (Array.isArray(item[spec.childKey])) {
+				walk(item[spec.childKey]);
+			}
+		}
+	};
+	walk(items);
+}
+
+function hasStandardRustTests(crateDir) {
+	const rustFiles = collectFilesMap(path.join(crateDir, "src"), (name) =>
+		name.toLowerCase().endsWith(".rs")
+	);
+	return Object.values(rustFiles).some((code) => /^\s*#\[test\]/m.test(code));
+}
+
 function checkAidoku084Compat(entry, crateDir) {
 	const errors = [];
 
 	const resFiles = collectFilesMap(path.join(crateDir, "res"), (name) =>
 		name.toLowerCase().endsWith(".json")
 	);
+	const parsedRes = {};
 	for (const [rel, raw] of Object.entries(resFiles)) {
 		try {
-			JSON.parse(raw);
+			parsedRes[rel] = JSON.parse(raw);
 		} catch (err) {
 			errors.push(`Invalid JSON in res/${rel}: ${err.message}`);
 		}
+	}
+
+	if (parsedRes["settings.json"] !== undefined) {
+		validateUiSchema(
+			parsedRes["settings.json"],
+			{
+				file: "res/settings.json",
+				validTypes: VALID_SETTING_TYPES,
+				childKey: "items",
+				requiredGroupChild: true,
+				pairKeys: ["values", "titles"],
+				nameKeys: ["key", "title"],
+			},
+			errors
+		);
+	}
+	if (parsedRes["filters.json"] !== undefined) {
+		validateUiSchema(
+			parsedRes["filters.json"],
+			{
+				file: "res/filters.json",
+				validTypes: VALID_FILTER_TYPES,
+				childKey: "filters",
+				requiredGroupChild: false,
+				pairKeys: ["options", "ids"],
+				nameKeys: ["name", "id"],
+			},
+			errors
+		);
 	}
 
 	if (isBefore090(entry.minAppVersion || "0.7.1")) {
@@ -556,14 +663,17 @@ async function callGemini(apiKey, contents, pinnedModel = null) {
 	};
 }
 
-async function applyGeminiPort(entry, crateDir, mihonDir, diffText, forced = false) {
+async function applyGeminiPort(entry, crateDir, mihonDir, options = {}) {
+	const { mihonDiff = "", aidokuDiff = "", forced = false } =
+		typeof options === "string" ? { mihonDiff: options } : options;
 	const apiKey = process.env.GEMINI_API_KEY;
 	if (!apiKey) {
 		return { applied: false, reason: "no-api-key" };
 	}
 
-	const mihonFiles = collectMihonFiles(mihonDir);
-	if (!forced && !diffText.trim() && Object.keys(mihonFiles).length === 0) {
+	const mihonFiles =
+		mihonDir && fs.existsSync(mihonDir) ? collectMihonFiles(mihonDir) : {};
+	if (!forced && !mihonDiff.trim() && !aidokuDiff.trim() && Object.keys(mihonFiles).length === 0) {
 		return { applied: false, reason: "empty-diff" };
 	}
 
@@ -578,16 +688,30 @@ async function applyGeminiPort(entry, crateDir, mihonDir, diffText, forced = fal
 		})
 		.join("\n\n");
 
-	const mihonBlock = formatMihonFilesBlock(mihonFiles, MAX_MIHON_FILES_CHARS);
-	const diffBlock = diffText.trim()
-		? `Upstream Mihon git diff for ${entry.mihonPath}:\n\`\`\`diff\n${diffText.slice(0, MAX_DIFF_CHARS)}\n\`\`\``
-		: `Forced sync requested against current Mihon HEAD (${entry.mihonPath}); compare full Mihon source files below with the current Aidoku crate.`;
+	const mihonBlock = Object.keys(mihonFiles).length
+		? `Full current Mihon source files (${entry.mihonPath}):\n${formatMihonFilesBlock(mihonFiles, MAX_MIHON_FILES_CHARS)}`
+		: "";
+	const diffSections = [];
+	if (mihonDiff.trim()) {
+		diffSections.push(
+			`Upstream Mihon git diff for ${entry.mihonPath}:\n\`\`\`diff\n${mihonDiff.slice(0, MAX_DIFF_CHARS)}\n\`\`\``
+		);
+	}
+	if (aidokuDiff.trim()) {
+		diffSections.push(
+			`Upstream Aidoku-Community git diff for sources/${entry.id}:\n\`\`\`diff\n${aidokuDiff.slice(0, MAX_AIDOKU_DIFF_CHARS)}\n\`\`\``
+		);
+	}
+	if (diffSections.length === 0) {
+		diffSections.push(
+			`Forced sync requested against current upstream HEAD (${entry.mihonPath || entry.id}); compare upstream sources with the current Aidoku crate.`
+		);
+	}
 
-	const prompt = `You are porting an upstream Mihon extension (${entry.mihonPath}) to an existing Aidoku Rust (aidoku v0.3.0 / #![no_std], Rust edition 2024) extension crate "${entry.id}" (minAppVersion: "${entry.minAppVersion || "0.7.1"}").
+	const prompt = `You are porting upstream extension updates (${entry.mihonPath || entry.id}) to an existing Aidoku Rust (aidoku v0.3.0 / #![no_std], Rust edition 2024) extension crate "${entry.id}" (minAppVersion: "${entry.minAppVersion || "0.7.1"}").
 
-${diffBlock}
+${diffSections.join("\n\n")}
 
-Full current Mihon source files (${entry.mihonPath}):
 ${mihonBlock}
 
 Current Aidoku crate files:
@@ -600,10 +724,15 @@ Aidoku compatibility & Rust constraints (CRITICAL):
 - If minAppVersion < 0.9.0: NEVER combine DynamicSettings with LoginSetting / "type":"login" (Postcard ABI breaks Settings on Aidoku 0.8.4), and NEVER call 0.9.0-only WebView methods (eval_async, add_user_script, set_rule_list, get_cookies, delete_cookie, delete_all_cookies); use WebView::new(), load(), and eval() polling.
 - Never alter res/source.json (the sync script bumps version and syncs URLs separately).
 
-Porting policy:
+Settings, Filters & Porting policy:
+- Port ANY new or changed Mihon preferences (setupPreferenceScreen, SwitchPreferenceCompat, ListPreference, EditTextPreference, MultiSelectListPreference) and upstream Aidoku-Community settings into res/settings.json + src/settings.rs / src/lib.rs, while preserving existing setting keys and defaults for backward compatibility.
+- Port ANY new or changed filters into res/filters.json + filter handling in Rust.
+- Allowed res/settings.json item types: group, switch, select, multi-select, text, stepper, login, button, link, segment, page, editable-list, picker (keep values and titles arrays equal length).
+- Allowed res/filters.json item types: text, sort, check, select, multi-select, note, genre, group, range (keep options and ids arrays equal length).
+- Selector safety: when porting CSS selectors (such as \`script[src*='/dist/main-']\`) into Rust substring searches, always verify exact tag/extension (e.g. \`.js\` vs \`.css\`) so another asset cannot shadow the target; never assume a fallback will hide a broken primary path.
 - Preserve existing working crate features (mirror switcher, settings, custom descramblers, WebView fallback) while integrating upstream API endpoints, request signing, decryption, headers, filters, and fallback hosts.
 - Do NOT skip meaningful upstream improvements or API rewrites just because a WebView fallback already exists.
-- Return \`{ "needsUpdate": false, "summary": "brief reason", "files": {} }\` ONLY if the Mihon changes are strictly Android UI/Gradle boilerplate or already fully implemented with equivalent functionality in the current crate.
+- Return \`{ "needsUpdate": false, "summary": "brief reason", "files": {} }\` ONLY if the upstream changes are strictly Android UI/Gradle boilerplate or already fully implemented with equivalent functionality in the current crate.
 - Otherwise return ONLY valid JSON containing complete updated file contents for ONLY the files in src/, res/, or assets/ that need adding or updating (never include res/source.json), plus optional \`deleteFiles\` for obsolete files:
   { "needsUpdate": true, "summary": "what changed", "files": { "src/lib.rs": "full updated file content" }, "deleteFiles": [] }`;
 
@@ -688,6 +817,46 @@ Porting policy:
 				if (compileErr?.code !== "ENOENT") {
 					const stderr = String(compileErr.stderr || compileErr.message || "");
 					checkErrors.push(stderr);
+				}
+			}
+
+			if (checkErrors.length === 0 && process.platform === "linux" && hasStandardRustTests(crateDir)) {
+				try {
+					execFileSync("cargo", ["test", "--lib", "--target", "x86_64-unknown-linux-gnu"], {
+						cwd: crateDir,
+						encoding: "utf8",
+						stdio: ["ignore", "pipe", "pipe"],
+					});
+				} catch (testErr) {
+					if (testErr?.code !== "ENOENT") {
+						checkErrors.push(
+							`cargo test failed:\n${String(testErr.stdout || "")}\n${String(testErr.stderr || testErr.message || "")}`
+						);
+					}
+				}
+			}
+
+			if (checkErrors.length === 0) {
+				const pkgPath = path.join(crateDir, "package.aix");
+				try {
+					execFileSync("aidoku", ["package"], {
+						cwd: crateDir,
+						encoding: "utf8",
+						stdio: ["ignore", "pipe", "pipe"],
+					});
+					execFileSync("aidoku", ["verify", "package.aix"], {
+						cwd: crateDir,
+						encoding: "utf8",
+						stdio: ["ignore", "pipe", "pipe"],
+					});
+				} catch (aidokuErr) {
+					if (aidokuErr?.code !== "ENOENT") {
+						checkErrors.push(
+							`aidoku package/verify failed:\n${String(aidokuErr.stdout || "")}\n${String(aidokuErr.stderr || aidokuErr.message || "")}`
+						);
+					}
+				} finally {
+					fs.rmSync(pkgPath, { force: true });
 				}
 			}
 
@@ -814,8 +983,8 @@ async function main() {
 	const aidokuPaths = Array.from(
 		new Set(
 			watchedSources
-				.filter((s) => !s.customRust && s.aidokuPath)
-				.map((s) => s.aidokuPath)
+				.filter((s) => !s.customRust && s.id)
+				.map((s) => `sources/${s.id}`)
 		)
 	);
 
@@ -841,6 +1010,7 @@ async function main() {
 
 	for (const entry of watchedSources) {
 		const crateDir = path.join(ROOT_DIR, entry.aidokuPath);
+		const aidokuSourceRel = `sources/${entry.id}`;
 		const aidokuExists =
 			!entry.customRust &&
 			fs.existsSync(path.join(aidokuRepo, "sources", entry.id, "Cargo.toml"));
@@ -849,7 +1019,7 @@ async function main() {
 			? getLatestCommitForPath(keiyoushiRepo, entry.mihonPath)
 			: null;
 		const latestAidoku = aidokuExists
-			? getLatestCommitForPath(aidokuRepo, `sources/${entry.id}`)
+			? getLatestCommitForPath(aidokuRepo, aidokuSourceRel)
 			: null;
 
 		if (initCommits) {
@@ -864,16 +1034,27 @@ async function main() {
 			continue;
 		}
 
-		if (!entry.mihonPath) continue;
+		if (!entry.mihonPath && !aidokuExists) continue;
 
-		const changedFiles = getChangedFilesBetween(
-			keiyoushiRepo,
-			entry.lastMihonCommit,
-			latestMihon,
-			entry.mihonPath
-		);
+		const mihonChanged = entry.mihonPath
+			? getChangedFilesBetween(
+					keiyoushiRepo,
+					entry.lastMihonCommit,
+					latestMihon,
+					entry.mihonPath
+				)
+			: [];
+		const aidokuChanged =
+			aidokuExists && entry.lastAidokuCommit
+				? getChangedFilesBetween(
+						aidokuRepo,
+						entry.lastAidokuCommit,
+						latestAidoku,
+						aidokuSourceRel
+					)
+				: [];
 
-		if (changedFiles.length === 0 && !force) {
+		if (mihonChanged.length === 0 && aidokuChanged.length === 0 && !force) {
 			if (latestMihon && entry.lastMihonCommit !== latestMihon) {
 				entry.lastMihonCommit = latestMihon;
 				registryDirty = true;
@@ -885,43 +1066,78 @@ async function main() {
 			continue;
 		}
 
-		if (changedFiles.length > 0) {
-			console.log(`[update] ${entry.id}: Mihon changed ${changedFiles.length} file(s)`);
+		if (mihonChanged.length > 0 || aidokuChanged.length > 0) {
+			const parts = [];
+			if (mihonChanged.length > 0) parts.push(`Mihon: ${mihonChanged.length} file(s)`);
+			if (aidokuChanged.length > 0) parts.push(`Aidoku: ${aidokuChanged.length} file(s)`);
+			console.log(`[update] ${entry.id}: changed ${parts.join(", ")}`);
 		} else {
-			console.log(`[force] ${entry.id}: Running forced AI sync against Mihon HEAD (${latestMihon?.slice(0, 7)})`);
+			console.log(
+				`[force] ${entry.id}: Running forced AI sync against upstream HEAD (${latestMihon?.slice(0, 7) || latestAidoku?.slice(0, 7)})`
+			);
 		}
 
-		const mihonDir = path.join(keiyoushiRepo, entry.mihonPath);
-		const info = parseMihonExtension(mihonDir, entry.mihonPath);
+		const mihonDir = entry.mihonPath ? path.join(keiyoushiRepo, entry.mihonPath) : null;
+		const info =
+			mihonDir && fs.existsSync(mihonDir)
+				? parseMihonExtension(mihonDir, entry.mihonPath)
+				: null;
 
 		if (dryRun) {
+			const allChanged = [...mihonChanged, ...aidokuChanged];
 			summaryLines.push(
-				changedFiles.length > 0
-					? `${entry.id}: would sync ${changedFiles.join(", ")}`
-					: `${entry.id}: would force-sync full Mihon sources (${latestMihon?.slice(0, 7)})`
+				allChanged.length > 0
+					? `${entry.id}: would sync ${allChanged.join(", ")}`
+					: `${entry.id}: would force-sync full upstream sources (${latestMihon?.slice(0, 7) || latestAidoku?.slice(0, 7)})`
 			);
 			continue;
 		}
 
-		fs.writeFileSync(path.join(crateDir, "MIHON_SOURCE.md"), renderMihonDoc(info), "utf8");
+		let urlUpdated = false;
+		if (mihonChanged.length > 0 && info) {
+			fs.writeFileSync(path.join(crateDir, "MIHON_SOURCE.md"), renderMihonDoc(info), "utf8");
+			urlUpdated = syncBaseUrls(crateDir, info);
+		} else if (force && info) {
+			fs.writeFileSync(path.join(crateDir, "MIHON_SOURCE.md"), renderMihonDoc(info), "utf8");
+			urlUpdated = syncBaseUrls(crateDir, info);
+		}
 
-		const urlUpdated = syncBaseUrls(crateDir, info);
-
-		let aiResult = { applied: false, reason: "no-kt-or-js-diff" };
-		const hasCodeChange = changedFiles.some((f) => f.endsWith(".kt") || f.endsWith(".js"));
-		if (hasCodeChange || force) {
-			let diffText = "";
+		let aiResult = { applied: false, reason: "no-code-or-config-diff" };
+		const hasMihonCode = mihonChanged.some((f) => /\.(kt|js)$/i.test(f));
+		const hasAidokuCode = aidokuChanged.some((f) => /\.(rs|json|js)$/i.test(f));
+		if (hasMihonCode || hasAidokuCode || force) {
+			let mihonDiff = "";
 			if (entry.lastMihonCommit && latestMihon && entry.lastMihonCommit !== latestMihon) {
 				try {
-					diffText = runGit(
+					mihonDiff = runGit(
 						["diff", entry.lastMihonCommit, latestMihon, "--", entry.mihonPath],
 						keiyoushiRepo
 					);
 				} catch {
-					diffText = "";
+					mihonDiff = "";
 				}
 			}
-			aiResult = await applyGeminiPort(entry, crateDir, mihonDir, diffText, force);
+			let aidokuDiff = "";
+			if (
+				aidokuExists &&
+				entry.lastAidokuCommit &&
+				latestAidoku &&
+				entry.lastAidokuCommit !== latestAidoku
+			) {
+				try {
+					aidokuDiff = runGit(
+						["diff", entry.lastAidokuCommit, latestAidoku, "--", aidokuSourceRel],
+						aidokuRepo
+					);
+				} catch {
+					aidokuDiff = "";
+				}
+			}
+			aiResult = await applyGeminiPort(entry, crateDir, mihonDir, {
+				mihonDiff,
+				aidokuDiff,
+				forced: force,
+			});
 			console.log(`  [ai] ${entry.id}: applied=${aiResult.applied} (${aiResult.summary || aiResult.reason})`);
 		}
 
@@ -932,7 +1148,7 @@ async function main() {
 			);
 		} else {
 			summaryLines.push(
-				`${entry.id}: updated MIHON_SOURCE.md only (${aiResult.reason})`
+				`${entry.id}: updated reference metadata only (${aiResult.reason})`
 			);
 		}
 
