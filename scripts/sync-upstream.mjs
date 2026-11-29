@@ -844,11 +844,15 @@ Settings, Filters & Porting policy:
 						encoding: "utf8",
 						stdio: ["ignore", "pipe", "pipe"],
 					});
-					execFileSync("aidoku", ["verify", "package.aix"], {
-						cwd: crateDir,
-						encoding: "utf8",
-						stdio: ["ignore", "pipe", "pipe"],
-					});
+					execFileSync(
+						process.execPath,
+						[path.join(__dirname, "verify-packages.mjs"), pkgPath],
+						{
+							cwd: ROOT_DIR,
+							encoding: "utf8",
+							stdio: ["ignore", "pipe", "pipe"],
+						}
+					);
 				} catch (aidokuErr) {
 					if (aidokuErr?.code !== "ENOENT") {
 						checkErrors.push(

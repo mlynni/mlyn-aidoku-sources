@@ -75,8 +75,13 @@ jobs:
             echo "::endgroup::"
           done
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
       - name: Verify built packages
-        run: aidoku verify sources/*/package.aix
+        run: node scripts/verify-packages.mjs
 
       - name: Build source list
         run: |
@@ -85,10 +90,7 @@ jobs:
           touch public/.nojekyll
 
       - name: Verify source list
-        uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-      - run: |
+        run: |
           node scripts/build-repo.mjs
           node scripts/build-repo.mjs --verify
 

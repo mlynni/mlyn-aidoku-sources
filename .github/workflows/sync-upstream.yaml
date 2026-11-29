@@ -133,7 +133,7 @@ jobs:
 
       - name: Verify built packages
         if: steps.changes.outputs.sources_changed == 'true'
-        run: aidoku verify sources/*/package.aix
+        run: node scripts/verify-packages.mjs
 
       - name: Build & verify source list
         if: steps.changes.outputs.sources_changed == 'true'
