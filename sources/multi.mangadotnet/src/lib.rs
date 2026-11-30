@@ -23,12 +23,14 @@ const BASE_URL: &str = "https://mangadot.net";
 
 struct Mangadotnet {
 	cursor: RefCell<Option<String>>,
+	bookmarks: RefCell<Vec<i32>>,
 }
 
 impl Source for Mangadotnet {
 	fn new() -> Self {
 		Self {
 			cursor: RefCell::new(None),
+			bookmarks: RefCell::new(Vec::new()),
 		}
 	}
 
@@ -317,9 +319,35 @@ impl ListingProvider for Mangadotnet {
 	fn get_manga_list(&self, listing: Listing, page: i32) -> Result<MangaPageResult> {
 		match listing.id.as_str() {
 			BOOKMARKS_LISTING_ID => {
-				let bookmark_page_data: BookmarkPageData = get_json_data(&format!(
-					"{BASE_URL}/api/lists/manage?sort=updated&order=desc&per_page=50&page={page}"
-				))?;
+				let bookmark_page_data: BookmarkPageData = if page == 1 {
+					let data: BookmarkPageData = get_json_data(&format!(
+						"{BASE_URL}/api/lists/manage?sort=updated&order=desc&per_page=50"
+					))?;
+
+					let mut bookmarks = self.bookmarks.borrow_mut();
+					bookmarks.clear();
+					if let Some(ref ids) = data.ids {
+						bookmarks.extend(ids.iter().copied());
+					}
+
+					data
+				} else {
+					let ids_str = {
+						let bookmarks = self.bookmarks.borrow();
+						let max_length = bookmarks.len();
+						let from = 50usize.saturating_mul((page - 1).max(0) as usize);
+						let to = from.saturating_add(50).min(max_length);
+						let Some(ids) = (from < max_length).then(|| &bookmarks[from..to]) else {
+							bail!("Unable to get bookmark listings")
+						};
+						ids.iter()
+							.map(|i| i.to_string())
+							.collect::<Vec<String>>()
+							.join(",")
+					};
+
+					get_json_data(&format!("{BASE_URL}/api/lists/manage?ids={ids_str}"))?
+				};
 
 				Ok(MangaPageResult {
 					entries: bookmark_page_data
@@ -327,7 +355,7 @@ impl ListingProvider for Mangadotnet {
 						.into_iter()
 						.map(Into::into)
 						.collect(),
-					has_next_page: page * 50 < bookmark_page_data.total,
+					has_next_page: page * 50 < self.bookmarks.borrow().len() as i32,
 				})
 			}
 
@@ -619,7 +647,7 @@ impl NotificationHandler for Mangadotnet {
 	}
 }
 
-const LOGIN_COOKIE_KEY: &str = "ory_kratos_session";
+const LOGIN_COOKIE_KEY: &str = "__Secure-mangadot_session";
 const CLOUDFLARE_COOKIE_KEY: &str = "cf_clearance";
 
 impl WebLoginHandler for Mangadotnet {

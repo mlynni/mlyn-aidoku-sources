@@ -329,7 +329,7 @@
 			"packageFile": "en.mangadot-v20.aix",
 			"iconFile": "en.mangadot-v20.png",
 			"status": "ready",
-			"lastMihonCommit": "92906c0382547f30a03b3176f2f2429be6b54dce",
+			"lastMihonCommit": "0704f93ebd5d75a107d65e5c75933f442ad91722",
 			"lastAidokuCommit": null,
 			"autoSync": true
 		},
@@ -338,7 +338,7 @@
 			"name": "Mangadotnet",
 			"mihonPath": "src/all/mangadotnet",
 			"aidokuPath": "sources/multi.mangadotnet",
-			"version": 10,
+			"version": 11,
 			"languages": [
 				"ar",
 				"bg",
@@ -387,11 +387,11 @@
 			"contentRating": 1,
 			"baseURL": "https://mangadot.net",
 			"minAppVersion": "0.9.0",
-			"packageFile": "multi.mangadotnet-v10.aix",
-			"iconFile": "multi.mangadotnet-v10.png",
+			"packageFile": "multi.mangadotnet-v11.aix",
+			"iconFile": "multi.mangadotnet-v11.png",
 			"status": "ready",
-			"lastMihonCommit": "92906c0382547f30a03b3176f2f2429be6b54dce",
-			"lastAidokuCommit": "4ac84147993976d822f62632740d8870903279b9",
+			"lastMihonCommit": "0704f93ebd5d75a107d65e5c75933f442ad91722",
+			"lastAidokuCommit": "4bbc63f971d0eca38dd071ae7fb48b67addb8124",
 			"autoSync": true
 		},
 		{
