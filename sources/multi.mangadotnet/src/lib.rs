@@ -19,7 +19,7 @@ use helpers::*;
 use models::*;
 use settings::*;
 
-const BASE_URL: &str = "https://mangadot.net";
+const BASE_URL: &str = "https://mangadot.to";
 
 struct Mangadotnet {
 	cursor: RefCell<Option<String>>,

@@ -20,7 +20,7 @@
 			"iconFile": "en.atsumaru-v12.png",
 			"status": "ready",
 			"autoSync": true,
-			"lastMihonCommit": "6650f5167dbda2b05ce5c7c1a30156d7c2caa3d2",
+			"lastMihonCommit": "9068def0244d02334b1842e6a42811e14d94701f",
 			"lastAidokuCommit": "1d8567666735721cc8a0f632ff4191c78e3e6079"
 		},
 		{
@@ -277,7 +277,7 @@
 			"name": "MangaDotNet",
 			"mihonPath": "src/all/mangadotnet",
 			"aidokuPath": "sources/en.mangadot",
-			"version": 20,
+			"version": 21,
 			"languages": [
 				"ar",
 				"bg",
@@ -324,10 +324,10 @@
 				"zh-hk"
 			],
 			"contentRating": 1,
-			"baseURL": "https://mangadot.net",
+			"baseURL": "https://mangadot.to",
 			"minAppVersion": "0.8.3",
-			"packageFile": "en.mangadot-v20.aix",
-			"iconFile": "en.mangadot-v20.png",
+			"packageFile": "en.mangadot-v21.aix",
+			"iconFile": "en.mangadot-v21.png",
 			"status": "ready",
 			"lastMihonCommit": "0704f93ebd5d75a107d65e5c75933f442ad91722",
 			"lastAidokuCommit": null,
@@ -338,7 +338,7 @@
 			"name": "Mangadotnet",
 			"mihonPath": "src/all/mangadotnet",
 			"aidokuPath": "sources/multi.mangadotnet",
-			"version": 11,
+			"version": 12,
 			"languages": [
 				"ar",
 				"bg",
@@ -385,10 +385,10 @@
 				"zh-hk"
 			],
 			"contentRating": 1,
-			"baseURL": "https://mangadot.net",
+			"baseURL": "https://mangadot.to",
 			"minAppVersion": "0.9.0",
-			"packageFile": "multi.mangadotnet-v11.aix",
-			"iconFile": "multi.mangadotnet-v11.png",
+			"packageFile": "multi.mangadotnet-v12.aix",
+			"iconFile": "multi.mangadotnet-v12.png",
 			"status": "ready",
 			"lastMihonCommit": "0704f93ebd5d75a107d65e5c75933f442ad91722",
 			"lastAidokuCommit": "4bbc63f971d0eca38dd071ae7fb48b67addb8124",

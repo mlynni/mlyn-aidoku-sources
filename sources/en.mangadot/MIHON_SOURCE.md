@@ -1,9 +1,9 @@
 # Mihon Source Reference: MangaDot
 
 - **Mihon Path:** `src/all/mangadotnet`
-- **Mihon Version Code:** `31`
+- **Mihon Version Code:** `32`
 - **Aidoku Suggested ID:** `multi.mangadotnet`
-- **Base URL:** https://mangadot.net
+- **Base URL:** https://mangadot.to
 - **Languages (1):** en
 - **Content Rating:** Contains NSFW / Mixed (1)
 - **Architecture:** Custom (Filter.CheckBox, KeiSource)

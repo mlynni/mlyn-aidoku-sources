@@ -2,8 +2,8 @@
 	"info": {
 		"id": "multi.mangadotnet",
 		"name": "Mangadotnet",
-		"version": 11,
-		"url": "https://mangadot.net",
+		"version": 12,
+		"url": "https://mangadot.to",
 		"contentRating": 1,
 		"languages": [
 			"ar",

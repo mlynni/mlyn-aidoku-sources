@@ -43,9 +43,9 @@
 		{
 			"id": "en.mangadot",
 			"name": "MangaDotNet",
-			"version": 20,
-			"iconURL": "icons/en.mangadot-v20.png",
-			"downloadURL": "sources/en.mangadot-v20.aix",
+			"version": 21,
+			"iconURL": "icons/en.mangadot-v21.png",
+			"downloadURL": "sources/en.mangadot-v21.aix",
 			"languages": [
 				"ar",
 				"bg",
@@ -92,7 +92,7 @@
 				"zh-hk"
 			],
 			"contentRating": 1,
-			"baseURL": "https://mangadot.net",
+			"baseURL": "https://mangadot.to",
 			"minAppVersion": "0.8.3"
 		},
 		{
@@ -328,9 +328,9 @@
 		{
 			"id": "multi.mangadotnet",
 			"name": "Mangadotnet",
-			"version": 11,
-			"iconURL": "icons/multi.mangadotnet-v11.png",
-			"downloadURL": "sources/multi.mangadotnet-v11.aix",
+			"version": 12,
+			"iconURL": "icons/multi.mangadotnet-v12.png",
+			"downloadURL": "sources/multi.mangadotnet-v12.aix",
 			"languages": [
 				"ar",
 				"bg",
@@ -377,7 +377,7 @@
 				"zh-hk"
 			],
 			"contentRating": 1,
-			"baseURL": "https://mangadot.net",
+			"baseURL": "https://mangadot.to",
 			"minAppVersion": "0.9.0"
 		},
 		{

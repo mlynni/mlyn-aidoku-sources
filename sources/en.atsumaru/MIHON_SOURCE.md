@@ -1,7 +1,7 @@
 # Mihon Source Reference: Atsumaru
 
 - **Mihon Path:** `src/en/atsumaru`
-- **Mihon Version Code:** `28`
+- **Mihon Version Code:** `29`
 - **Aidoku Suggested ID:** `en.atsumaru`
 - **Base URL:** https://atsu.moe
 - **Languages (1):** en
