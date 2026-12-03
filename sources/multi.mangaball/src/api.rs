@@ -12,7 +12,7 @@ use aidoku::{
 };
 use serde::de::DeserializeOwned;
 
-pub const BASE_URL: &str = "https://mangaball.com";
+pub const BASE_URL: &str = "https://mangaball.net";
 pub const API_URL: &str = "https://mangaball.com/api/v1";
 pub const USER_AGENT: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 

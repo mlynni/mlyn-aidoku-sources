@@ -216,9 +216,9 @@
 		{
 			"id": "multi.mangaball",
 			"name": "Mangaball",
-			"version": 15,
-			"iconURL": "icons/multi.mangaball-v15.png",
-			"downloadURL": "sources/multi.mangaball-v15.aix",
+			"version": 16,
+			"iconURL": "icons/multi.mangaball-v16.png",
+			"downloadURL": "sources/multi.mangaball-v16.aix",
 			"languages": [
 				"en",
 				"ar",
@@ -256,7 +256,7 @@
 				"zh"
 			],
 			"contentRating": 1,
-			"baseURL": "https://mangaball.com",
+			"baseURL": "https://mangaball.net",
 			"minAppVersion": "0.7.1"
 		},
 		{
