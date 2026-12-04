@@ -27,6 +27,14 @@ pub struct Pagination {
 	pub total_pages: i32,
 }
 
+#[derive(Deserialize, Default)]
+pub struct Ratings {
+	#[serde(default, rename = "rating_average")]
+	pub average: Option<f64>,
+	#[serde(default, rename = "total_rating")]
+	pub count: Option<i64>,
+}
+
 #[derive(Deserialize)]
 pub struct Title {
 	#[serde(default, deserialize_with = "null_default")]
@@ -35,6 +43,10 @@ pub struct Title {
 	image: Option<Image>,
 	#[serde(default, deserialize_with = "string_or_vec")]
 	description: Vec<String>,
+	#[serde(default, rename = "alternateName", deserialize_with = "string_or_vec")]
+	pub alternate_names: Vec<String>,
+	#[serde(default)]
+	pub ratings: Option<Ratings>,
 	#[serde(default, rename = "originalLanguage", deserialize_with = "null_default")]
 	pub original_language: String,
 	status: Option<String>,
@@ -292,7 +304,36 @@ impl Title {
 			tags.sort_unstable();
 			tags.dedup();
 			manga.url = Some(format!("{BASE_URL}/title-detail/{}", self.id));
-			manga.description = Some(self.description.join("\n\n")).filter(|text| !text.is_empty());
+
+			let mut desc_parts = Vec::new();
+			if let Some(ratings) = &self.ratings
+				&& let Some(avg) = ratings.average
+				&& let Some(count) = ratings.count
+				&& count > 0
+			{
+				desc_parts.push(format!("★ {:.1} ({} votes)", avg, count));
+			}
+			let desc = self.description.join("\n\n");
+			if !desc.trim().is_empty() {
+				desc_parts.push(desc);
+			}
+			let filtered_alt: Vec<_> = self
+				.alternate_names
+				.iter()
+				.map(|s| s.trim())
+				.filter(|alt| !alt.is_empty() && !alt.eq_ignore_ascii_case(&name))
+				.collect();
+			if !filtered_alt.is_empty() {
+				let mut alt_block = String::from("Alternative Titles:\n");
+				for alt in filtered_alt {
+					alt_block.push_str("- ");
+					alt_block.push_str(alt);
+					alt_block.push('\n');
+				}
+				desc_parts.push(String::from(alt_block.trim_end()));
+			}
+			manga.description = (!desc_parts.is_empty()).then(|| desc_parts.join("\n\n"));
+
 			let mut authors = Vec::new();
 			for author in self.author {
 				let name = author.name.trim();
@@ -378,7 +419,7 @@ impl ChapterItem {
 				.strip_prefix("Chapter ")
 				.or_else(|| label.strip_prefix("Ch."))
 				.unwrap_or(label)
-				.trim();
+			.trim();
 			!name.trim().is_empty()
 				&& !self
 					.number
@@ -458,14 +499,14 @@ pub fn chapter_list(
 						&& *previous == number
 						&& *language == chapter.language
 				});
-			if same {
-				*group == selected_group
-			} else {
-				selected = Some((chapter.volume_number, number, chapter.language.clone()));
-				selected_group = group.clone();
-				true
-			}
-		});
+		if same {
+			*group == selected_group
+		} else {
+			selected = Some((chapter.volume_number, number, chapter.language.clone()));
+			selected_group = group.clone();
+			true
+		}
+	});
 	}
 	chapters
 		.into_iter()

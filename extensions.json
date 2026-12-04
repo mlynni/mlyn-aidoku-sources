@@ -224,7 +224,7 @@
 			"name": "Mangaball",
 			"mihonPath": "src/all/mangaball",
 			"aidokuPath": "sources/multi.mangaball",
-			"version": 15,
+			"version": 17,
 			"languages": [
 				"en",
 				"ar",
@@ -262,12 +262,12 @@
 				"zh"
 			],
 			"contentRating": 1,
-			"baseURL": "https://mangaball.com",
+			"baseURL": "https://mangaball.net",
 			"minAppVersion": "0.7.1",
-			"packageFile": "multi.mangaball-v15.aix",
-			"iconFile": "multi.mangaball-v15.png",
+			"packageFile": "multi.mangaball-v17.aix",
+			"iconFile": "multi.mangaball-v17.png",
 			"status": "ready",
-			"lastMihonCommit": "92906c0382547f30a03b3176f2f2429be6b54dce",
+			"lastMihonCommit": "2fd04d3b26f242cd2c400c77056ee28cc06c7e7a",
 			"lastAidokuCommit": "a607bebe5a5249a3127ebace31b7bdf865f65efa",
 			"autoSync": true,
 			"customRust": true

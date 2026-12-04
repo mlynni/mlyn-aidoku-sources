@@ -1,4 +1,3 @@
-use crate::api::BASE_URL;
 use aidoku::alloc::{String, Vec};
 
 // Chapters also use legacy and regional codes.
@@ -23,19 +22,35 @@ pub enum Link {
 	Chapter(String),
 }
 
-// Title URLs append a slug to the ID.
+// Title URLs append a slug or ID.
 pub fn parse_link(url: &str) -> Option<Link> {
-	let path = url.trim().strip_prefix(BASE_URL)?;
-	let id = |prefix| {
-		let id = path
-			.strip_prefix(prefix)?
-			.split(['-', '/', '?', '#'])
-			.next()?;
-		(id.len() == 24 && id.bytes().all(|byte| byte.is_ascii_hexdigit())).then(|| id.into())
-	};
-	id("/title-detail/")
-		.map(Link::Title)
-		.or_else(|| id("/chapter-detail/").map(Link::Chapter))
+	let trimmed = url.trim();
+	let path = trimmed
+		.strip_prefix("https://mangaball.net")
+		.or_else(|| trimmed.strip_prefix("http://mangaball.net"))
+		.or_else(|| trimmed.strip_prefix("https://mangaball.com"))
+		.or_else(|| trimmed.strip_prefix("http://mangaball.com"))?;
+	let title_id = path
+		.strip_prefix("/title-detail/")
+		.and_then(|sub| sub.split(['/', '?', '#']).next())
+		.filter(|seg| !seg.is_empty())
+		.map(|seg| {
+			let candidate = seg.split('-').next().unwrap_or(seg);
+			if candidate.len() == 24 && candidate.bytes().all(|b| b.is_ascii_hexdigit()) {
+				candidate.into()
+			} else {
+				seg.into()
+			}
+		});
+	if let Some(id) = title_id {
+		return Some(Link::Title(id));
+	}
+	let chapter_id = path
+		.strip_prefix("/chapter-detail/")
+		.and_then(|sub| sub.split(['/', '?', '#']).next())
+		.filter(|seg| !seg.is_empty())
+		.map(String::from);
+	chapter_id.map(Link::Chapter)
 }
 
 pub fn site_languages(languages: Vec<String>) -> Vec<(String, String)> {
