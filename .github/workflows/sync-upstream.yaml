@@ -65,6 +65,7 @@ jobs:
       - name: Sync upstream Mihon & Aidoku changes
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_BACKUP: ${{ secrets.GEMINI_API_KEY_BACKUP }}
           GEMINI_MODEL: ${{ inputs.model || vars.GEMINI_MODEL }}
           INPUT_ID: ${{ inputs.id }}
           INPUT_FORCE: ${{ inputs.force }}

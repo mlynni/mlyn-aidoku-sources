@@ -620,15 +620,16 @@ impl ApiChapter {
 			.map(str::trim)
 			.filter(|s| !s.is_empty())
 			.map(String::from)
-			.or_else(|| self.is_official.then(|| String::from("Official")));
+			.or_else(|| self.is_official.then(|| String::from("Official")))
+			.unwrap_or_else(|| String::from("Unknown"));
 		let group_id = self
 			.group
 			.as_ref()
 			.and_then(|g| g.id)
 			.or_else(|| self.is_official.then_some(10702));
-		let group = group_name.map(|name| HarvestedGroup {
+		let group = Some(HarvestedGroup {
 			id: group_id,
-			name,
+			name: group_name,
 			is_official: self.is_official,
 		});
 		HarvestedChapter {

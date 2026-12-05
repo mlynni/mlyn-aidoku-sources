@@ -22,7 +22,7 @@
         if (!document.getElementById("__comix_wv_fix")) {
             const style = document.createElement("style");
             style.id = "__comix_wv_fix";
-            style.textContent = "html, body { width: 390px !important; min-width: 390px !important; } !important;";
+            style.textContent = "html, body { width: 390px !important; min-width: 390px !important; }";
             (document.head || document.documentElement).appendChild(style);
         }
     };
