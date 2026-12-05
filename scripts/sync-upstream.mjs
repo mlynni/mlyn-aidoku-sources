@@ -528,14 +528,15 @@ function parseGeminiJson(rawText) {
 }
 
 function rankGeminiModel(id) {
+	const isStandard = /(?:^|-)(?:flash|pro)\b/i.test(id) ? 0 : 1;
 	const verMatch = id.match(/^gemini-(\d+)(?:\.(\d+))?/i);
 	const versionScore = verMatch
 		? Number(verMatch[1]) * 100 + Number(verMatch[2] ?? 0)
 		: 0;
 	const isLite = /(?:^|-)lite\b/i.test(id) ? 1 : 0;
-	const tier = /(?:^|-)pro\b/i.test(id) ? 0 : /(?:^|-)flash\b/i.test(id) ? 1 : 2;
+	const tier = /(?:^|-)flash\b/i.test(id) ? 0 : /(?:^|-)pro\b/i.test(id) ? 1 : 2;
 	const isUnstable = /(preview|exp)/i.test(id) ? 1 : 0;
-	return { versionScore, isLite, tier, isUnstable };
+	return { isStandard, versionScore, isLite, tier, isUnstable };
 }
 
 async function discoverGeminiModels(apiKey) {
@@ -544,7 +545,7 @@ async function discoverGeminiModels(apiKey) {
 	}
 
 	const excludedRe =
-		/(embed|imagen|veo|tts|audio|live|robotics|computer-use|image|vision|aqa|gemma|deep-research|nano)/i;
+		/(embed|imagen|veo|tts|audio|live|robotics|computer-use|image|vision|aqa|gemma|deep-research|nano|transcribe)/i;
 
 	try {
 		const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`;
@@ -574,9 +575,10 @@ async function discoverGeminiModels(apiKey) {
 				const ra = rankGeminiModel(a);
 				const rb = rankGeminiModel(b);
 				return (
-					rb.versionScore - ra.versionScore ||
+					ra.isStandard - rb.isStandard ||
 					ra.isLite - rb.isLite ||
 					ra.tier - rb.tier ||
+					rb.versionScore - ra.versionScore ||
 					ra.isUnstable - rb.isUnstable ||
 					a.localeCompare(b)
 				);
@@ -636,15 +638,14 @@ function parseRateLimitInfo(errText, headers) {
 
 async function attemptSingleGeminiRequest(apiKey, model, contents) {
 	const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-	const delays = [5000, 10000];
 
-	for (let retry = 0; retry < 3; retry++) {
+	for (let retry = 0; retry < 2; retry++) {
 		let attempt;
 		try {
 			attempt = await fetch(endpoint, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				signal: AbortSignal.timeout(180_000),
+				signal: AbortSignal.timeout(120_000),
 				body: JSON.stringify({
 					contents,
 					generationConfig: {
@@ -655,11 +656,16 @@ async function attemptSingleGeminiRequest(apiKey, model, contents) {
 				}),
 			});
 		} catch (fetchErr) {
-			if (retry < 2) {
-				await new Promise((r) => setTimeout(r, delays[retry]));
+			const isTimeout = fetchErr?.name === "TimeoutError" || fetchErr?.name === "AbortError";
+			if (!isTimeout && retry === 0) {
+				await new Promise((r) => setTimeout(r, 3_000));
 				continue;
 			}
-			return { kind: "transient", status: "fetch", errText: fetchErr.message };
+			return {
+				kind: "transient",
+				status: isTimeout ? "timeout" : "fetch",
+				errText: fetchErr.message,
+			};
 		}
 
 		if (attempt.ok) {
@@ -676,10 +682,6 @@ async function attemptSingleGeminiRequest(apiKey, model, contents) {
 
 		const errText = await attempt.text();
 		const shortErr = errText.slice(0, 200);
-		if (attempt.status === 503 && retry < 2) {
-			await new Promise((r) => setTimeout(r, delays[retry]));
-			continue;
-		}
 		if (attempt.status === 404) {
 			return { kind: "not_found", status: "404", errText: shortErr };
 		}
@@ -693,7 +695,7 @@ async function attemptSingleGeminiRequest(apiKey, model, contents) {
 		return { kind: "fatal", status: String(attempt.status), errText: shortErr };
 	}
 
-	return { kind: "transient", status: "503", errText: "Service unavailable" };
+	return { kind: "transient", status: "fetch", errText: "Network error" };
 }
 
 async function callGemini(apiKeyOrKeys, contents, pinnedModel = null) {
@@ -710,14 +712,13 @@ async function callGemini(apiKeyOrKeys, contents, pinnedModel = null) {
 
 	const envModel = process.env.GEMINI_MODEL?.trim();
 	let models;
-	if (pinnedModel) {
-		models = [pinnedModel];
-	} else if (envModel) {
+	if (envModel) {
 		models = [envModel];
 	} else {
 		const discovered = (await discoverGeminiModels(keys[0])) || DEFAULT_GEMINI_MODELS;
-		models = preferredWorkingModel
-			? [preferredWorkingModel, ...discovered.filter((m) => m !== preferredWorkingModel)]
+		const topModel = pinnedModel || preferredWorkingModel;
+		models = topModel
+			? [topModel, ...discovered.filter((m) => m !== topModel)]
 			: discovered;
 	}
 
@@ -733,13 +734,16 @@ async function callGemini(apiKeyOrKeys, contents, pinnedModel = null) {
 	const attempts = [];
 
 	const runCandidate = async (cand) => {
+		console.log(`  [ai] Requesting ${cand.model} (key #${cand.keyIdx + 1})...`);
 		const outcome = await attemptSingleGeminiRequest(keys[cand.keyIdx], cand.model, contents);
 		if (outcome.kind === "ok") {
+			console.log(`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> 200 OK`);
 			if (!pinnedModel) preferredWorkingModel = cand.model;
 			modelCooldownUntil.delete(cand.tag);
 			return { done: true, result: { ok: true, model: cand.model, rawText: outcome.rawText } };
 		}
 		if (outcome.kind === "empty") {
+			console.log(`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> empty response`);
 			return { done: true, result: { ok: false, reason: "empty-gemini-response" } };
 		}
 		lastStatus = outcome.status;
@@ -747,6 +751,7 @@ async function callGemini(apiKeyOrKeys, contents, pinnedModel = null) {
 		attempts.push(`${cand.model}:${outcome.status}`);
 
 		if (outcome.kind === "fatal") {
+			console.log(`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> ${outcome.status} (fatal)`);
 			return {
 				done: true,
 				result: {
@@ -756,14 +761,23 @@ async function callGemini(apiKeyOrKeys, contents, pinnedModel = null) {
 			};
 		}
 		if (outcome.kind === "not_found") {
+			console.log(`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> 404 (disabled)`);
 			disabledModels.add(cand.tag);
 		} else if (outcome.kind === "rate_limit") {
+			console.log(
+				`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> 429 (${
+					outcome.isHardQuota
+						? "hard quota, disabled"
+						: `cooldown ${Math.round(outcome.retryMs / 1000)}s`
+				})`
+			);
 			if (outcome.isHardQuota) {
 				disabledModels.add(cand.tag);
 			} else {
 				modelCooldownUntil.set(cand.tag, Date.now() + outcome.retryMs);
 			}
 		} else if (outcome.kind === "transient") {
+			console.log(`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> ${outcome.status} (cooldown 20s)`);
 			modelCooldownUntil.set(cand.tag, Date.now() + 20_000);
 		}
 		return { done: false };
@@ -777,23 +791,44 @@ async function callGemini(apiKeyOrKeys, contents, pinnedModel = null) {
 		if (step.done) return step.result;
 	}
 
-	// Pass 2: if all remaining candidates were rate-limited, sleep until earliest cooldown expires
-	const cooling = candidates
-		.filter((c) => !disabledModels.has(c.tag) && modelCooldownUntil.has(c.tag))
-		.sort((a, b) => modelCooldownUntil.get(a.tag) - modelCooldownUntil.get(b.tag));
+	// Pass 2: if all remaining candidates were rate-limited, sleep cleanly through cooldowns (prioritizing standard Flash/Pro models)
+	const MAX_COOLDOWN_WAIT_MS = 130_000;
+	let totalWaitedMs = 0;
+	const retriedAfterCooldown = new Set();
 
-	if (cooling.length > 0) {
+	while (true) {
+		const isStd = (id) => (/(?:^|-)(?:flash|pro)\b/i.test(id) ? 0 : 1);
+		const cooling = candidates
+			.filter(
+				(c) =>
+					!disabledModels.has(c.tag) &&
+					!retriedAfterCooldown.has(c.tag) &&
+					modelCooldownUntil.has(c.tag)
+			)
+			.sort(
+				(a, b) =>
+					isStd(a.model) - isStd(b.model) ||
+					modelCooldownUntil.get(a.tag) - modelCooldownUntil.get(b.tag)
+			);
+
+		if (cooling.length === 0) break;
+
 		const earliest = cooling[0];
 		const earliestUntil = modelCooldownUntil.get(earliest.tag);
-		const waitMs = Math.min(65_000, Math.max(0, earliestUntil - Date.now())) + 2_000;
+		const waitMs = Math.max(0, earliestUntil - Date.now()) + 2_000;
+		if (totalWaitedMs + waitMs > MAX_COOLDOWN_WAIT_MS) break;
+
 		console.log(
 			`  [ai] Rate-limited across models; waiting ${Math.round(waitMs / 1000)}s before retrying ${earliest.model}...`
 		);
 		await new Promise((r) => setTimeout(r, waitMs));
+		totalWaitedMs += waitMs;
 
 		for (const cand of cooling) {
 			if (disabledModels.has(cand.tag)) continue;
+			if (retriedAfterCooldown.has(cand.tag)) continue;
 			if ((modelCooldownUntil.get(cand.tag) || 0) > Date.now()) continue;
+			retriedAfterCooldown.add(cand.tag);
 			const step = await runCandidate(cand);
 			if (step.done) return step.result;
 		}
@@ -1342,7 +1377,7 @@ async function main() {
 
 		const holdCommit =
 			!aiResult.applied &&
-			/^(gemini-http-|empty-gemini-response|invalid-gemini-json|compile-check-failed)/.test(
+			/^(gemini-|empty-gemini-response|invalid-gemini-json|compile-check-failed)/.test(
 				aiResult.reason || ""
 			);
 
