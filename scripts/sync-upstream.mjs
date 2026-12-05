@@ -303,14 +303,18 @@ function collectMihonFiles(mihonDir) {
 	});
 }
 
-function formatMihonFilesBlock(mihonFiles, maxTotalChars) {
-	const sorted = Object.entries(mihonFiles).sort(([a], [b]) => {
+function formatMihonFilesBlock(mihonFiles, maxTotalChars, preferSmallFirst = false) {
+	const sorted = Object.entries(mihonFiles).sort(([a, ca], [b, cb]) => {
 		const rank = (rel) => {
 			if (rel.endsWith(".kt") || rel.endsWith(".js")) return 0;
 			if (rel.toLowerCase().includes("gradle")) return 1;
 			return 2;
 		};
-		return rank(a) - rank(b) || a.localeCompare(b);
+		return (
+			rank(a) - rank(b) ||
+			(preferSmallFirst ? ca.length - cb.length : 0) ||
+			a.localeCompare(b)
+		);
 	});
 
 	let total = 0;
@@ -639,29 +643,77 @@ function parseRateLimitInfo(errText, headers) {
 	return { isHardQuota, retryMs };
 }
 
-async function attemptSingleGeminiRequest(apiKey, model, contents) {
-	const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
-	const startedAt = Date.now();
+function consumeSseLines(lines, state) {
+	for (const line of lines) {
+		const trimmed = line.trim();
+		if (!trimmed.startsWith("data:")) continue;
+		const payload = trimmed.slice(5).trim();
+		if (!payload || payload === "[DONE]") continue;
+		let frame;
+		try {
+			frame = JSON.parse(payload);
+		} catch {
+			continue;
+		}
+		for (const part of frame?.candidates?.[0]?.content?.parts || []) {
+			if (part?.thought) continue;
+			if (typeof part?.text === "string" && part.text.length > 0) {
+				if (state.firstChunkSec === null) {
+					state.firstChunkSec = state.elapsedSec();
+				}
+				state.rawText += part.text;
+			}
+		}
+	}
+}
+
+async function runSingleSseAttempt(apiKey, model, contents, thinkingLevel, startedAt) {
+	const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`;
 	const elapsedSec = () => Math.round((Date.now() - startedAt) / 1000);
+	const generationConfig = {
+		temperature: 0.1,
+		responseMimeType: "application/json",
+		maxOutputTokens: 32768,
+	};
+	if (thinkingLevel && /^gemini-[34]/i.test(model)) {
+		generationConfig.thinkingConfig = { thinkingLevel };
+	}
 
 	for (let retry = 0; retry < 2; retry++) {
+		const controller = new AbortController();
+		let timedOutReason = null;
+		let totalTimer = null;
+		let stallTimer = null;
+
+		const resetStall = () => {
+			if (stallTimer) clearTimeout(stallTimer);
+			stallTimer = setTimeout(() => {
+				timedOutReason = "stream-stall";
+				controller.abort();
+			}, 90_000);
+		};
+
+		totalTimer = setTimeout(() => {
+			timedOutReason = "total-timeout";
+			controller.abort();
+		}, 180_000);
+		resetStall();
+
 		let attempt;
 		try {
 			attempt = await fetch(endpoint, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				signal: AbortSignal.timeout(240_000),
-				body: JSON.stringify({
-					contents,
-					generationConfig: {
-						temperature: 0.1,
-						responseMimeType: "application/json",
-						maxOutputTokens: 65536,
-					},
-				}),
+				signal: controller.signal,
+				body: JSON.stringify({ contents, generationConfig }),
 			});
 		} catch (fetchErr) {
-			const isTimeout = fetchErr?.name === "TimeoutError" || fetchErr?.name === "AbortError";
+			clearTimeout(totalTimer);
+			clearTimeout(stallTimer);
+			const isTimeout =
+				Boolean(timedOutReason) ||
+				fetchErr?.name === "TimeoutError" ||
+				fetchErr?.name === "AbortError";
 			if (!isTimeout && retry === 0) {
 				await new Promise((r) => setTimeout(r, 3_000));
 				continue;
@@ -669,54 +721,112 @@ async function attemptSingleGeminiRequest(apiKey, model, contents) {
 			return {
 				kind: "transient",
 				status: isTimeout ? "timeout" : "fetch",
-				errText: fetchErr.message,
+				errText: timedOutReason || fetchErr.message,
 				elapsedSec: elapsedSec(),
 			};
 		}
 
-		if (attempt.ok) {
-			const data = await attempt.json();
-			const rawText = (data?.candidates?.[0]?.content?.parts || [])
-				.map((p) => p?.text || "")
-				.join("")
-				.trim();
-			if (!rawText) {
+		try {
+			if (!attempt.ok) {
+				const errText = await attempt.text();
+				const shortErr = errText.slice(0, 200);
+				if (attempt.status === 404) {
+					return { kind: "not_found", status: "404", errText: shortErr, elapsedSec: elapsedSec() };
+				}
+				if (attempt.status === 429) {
+					const { isHardQuota, retryMs } = parseRateLimitInfo(errText, attempt.headers);
+					return {
+						kind: "rate_limit",
+						status: "429",
+						errText: shortErr,
+						isHardQuota,
+						retryMs,
+						elapsedSec: elapsedSec(),
+					};
+				}
+				if (attempt.status === 503) {
+					return { kind: "transient", status: "503", errText: shortErr, elapsedSec: elapsedSec() };
+				}
+				return {
+					kind: "fatal",
+					status: String(attempt.status),
+					errText: shortErr,
+					fullErrText: errText,
+					elapsedSec: elapsedSec(),
+				};
+			}
+
+			resetStall();
+			if (!attempt.body) {
 				return { kind: "empty", elapsedSec: elapsedSec() };
 			}
-			return { kind: "ok", rawText, elapsedSec: elapsedSec() };
-		}
 
-		const errText = await attempt.text();
-		const shortErr = errText.slice(0, 200);
-		if (attempt.status === 404) {
-			return { kind: "not_found", status: "404", errText: shortErr, elapsedSec: elapsedSec() };
-		}
-		if (attempt.status === 429) {
-			const { isHardQuota, retryMs } = parseRateLimitInfo(errText, attempt.headers);
+			const reader = attempt.body.getReader();
+			const decoder = new TextDecoder("utf-8");
+			let sseBuffer = "";
+			const state = { rawText: "", firstChunkSec: null, elapsedSec };
+
+			while (true) {
+				const { done, value } = await reader.read();
+				if (done) break;
+				resetStall();
+				sseBuffer += decoder.decode(value, { stream: true });
+				const lines = sseBuffer.split(/\r?\n/);
+				sseBuffer = lines.pop() ?? "";
+				consumeSseLines(lines, state);
+			}
+			sseBuffer += decoder.decode();
+			if (sseBuffer.trim()) {
+				consumeSseLines(sseBuffer.split(/\r?\n/), state);
+			}
+
+			const trimmed = state.rawText.trim();
+			if (!trimmed) {
+				return { kind: "empty", elapsedSec: elapsedSec() };
+			}
 			return {
-				kind: "rate_limit",
-				status: "429",
-				errText: shortErr,
-				isHardQuota,
-				retryMs,
+				kind: "ok",
+				rawText: trimmed,
+				firstChunkSec: state.firstChunkSec,
 				elapsedSec: elapsedSec(),
 			};
+		} catch (streamErr) {
+			const isTimeout =
+				Boolean(timedOutReason) ||
+				streamErr?.name === "TimeoutError" ||
+				streamErr?.name === "AbortError";
+			return {
+				kind: "transient",
+				status: isTimeout ? "timeout" : "fetch",
+				errText: timedOutReason || streamErr.message,
+				elapsedSec: elapsedSec(),
+			};
+		} finally {
+			clearTimeout(totalTimer);
+			clearTimeout(stallTimer);
 		}
-		if (attempt.status === 503) {
-			return { kind: "transient", status: "503", errText: shortErr, elapsedSec: elapsedSec() };
-		}
-		return {
-			kind: "fatal",
-			status: String(attempt.status),
-			errText: shortErr,
-			elapsedSec: elapsedSec(),
-		};
 	}
 
 	return { kind: "transient", status: "fetch", errText: "Network error", elapsedSec: elapsedSec() };
 }
 
-async function callGemini(apiKeyOrKeys, contents, pinnedModel = null) {
+async function attemptSingleGeminiRequest(apiKey, model, contents, thinkingLevel = "low") {
+	const startedAt = Date.now();
+	const first = await runSingleSseAttempt(apiKey, model, contents, thinkingLevel, startedAt);
+	if (
+		first.kind === "fatal" &&
+		first.status === "400" &&
+		thinkingLevel &&
+		/^gemini-[34]/i.test(model) &&
+		/thinking/i.test(first.fullErrText || first.errText || "")
+	) {
+		console.log(`  [ai] ${model}: thinkingLevel not supported, retrying without thinkingConfig...`);
+		return runSingleSseAttempt(apiKey, model, contents, null, startedAt);
+	}
+	return first;
+}
+
+async function callGemini(apiKeyOrKeys, contents, pinnedModel = null, thinkingLevel = "low") {
 	const keys = Array.from(
 		new Set(
 			(Array.isArray(apiKeyOrKeys) ? apiKeyOrKeys : [apiKeyOrKeys])
@@ -753,9 +863,18 @@ async function callGemini(apiKeyOrKeys, contents, pinnedModel = null) {
 
 	const runCandidate = async (cand) => {
 		console.log(`  [ai] Requesting ${cand.model} (key #${cand.keyIdx + 1})...`);
-		const outcome = await attemptSingleGeminiRequest(keys[cand.keyIdx], cand.model, contents);
+		const outcome = await attemptSingleGeminiRequest(
+			keys[cand.keyIdx],
+			cand.model,
+			contents,
+			thinkingLevel
+		);
 		if (outcome.kind === "ok") {
-			console.log(`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> 200 OK (${outcome.elapsedSec}s)`);
+			console.log(
+				`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> 200 OK (first=${
+					outcome.firstChunkSec ?? outcome.elapsedSec
+				}s, total=${outcome.elapsedSec}s, ${outcome.rawText.length} chars)`
+			);
 			if (!pinnedModel) preferredWorkingModel = cand.model;
 			modelCooldownUntil.delete(cand.tag);
 			return { done: true, result: { ok: true, model: cand.model, rawText: outcome.rawText } };
@@ -984,7 +1103,7 @@ async function applyGeminiPort(entry, crateDir, mihonDir, options = {}) {
 	const touchesSettings =
 		/preference|setting|mirror|domain|baseurl|switch|listpreference|edittext/i.test(combinedDiff);
 	const touchesWebViewJs =
-		/webview|javascript|document\.|window\.|queryselector|harvest|chapter_pages|waf|cloudflare/i.test(
+		/document\.|window\.|queryselector|harvest|chapter_pages|__next_data__/i.test(
 			combinedDiff
 		);
 	const touchesDescrambler = /descrambl|scrambl|canvas|tile|grid|shuffle/i.test(combinedDiff);
@@ -1014,8 +1133,10 @@ async function applyGeminiPort(entry, crateDir, mihonDir, options = {}) {
 		})
 		.join("\n\n");
 
+	const smallDiffMode = !forced && mihonDiff.trim().length > 0 && mihonDiff.length <= 25_000;
+	const mihonMaxChars = smallDiffMode ? 35_000 : MAX_MIHON_FILES_CHARS;
 	const mihonBlock = Object.keys(selectedMihonFiles).length
-		? `Mihon source files (${entry.mihonPath}):\n${formatMihonFilesBlock(selectedMihonFiles, MAX_MIHON_FILES_CHARS)}`
+		? `Mihon source files (${entry.mihonPath}):\n${formatMihonFilesBlock(selectedMihonFiles, mihonMaxChars, smallDiffMode)}`
 		: "";
 	const diffSections = [];
 	if (mihonDiff.trim()) {
@@ -1083,7 +1204,12 @@ Settings, Filters & Porting policy:
 
 	try {
 		for (let attempt = 0; attempt < MAX_COMPILE_ATTEMPTS; attempt++) {
-			const res = await callGemini(apiKeys, contents, pinnedModel);
+			const res = await callGemini(
+				apiKeys,
+				contents,
+				pinnedModel,
+				attempt === 0 ? "low" : "medium"
+			);
 			if (!res.ok) {
 				restoreBackups(backups);
 				return { applied: false, reason: res.reason };
