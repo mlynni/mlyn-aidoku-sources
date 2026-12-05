@@ -17,9 +17,11 @@ const MIHON_REPO = "https://github.com/keiyoushi/extensions-source.git";
 const AIDOKU_REPO = "https://github.com/Aidoku-Community/sources.git";
 
 const DEFAULT_GEMINI_MODELS = [
-	"gemini-3.1-pro-preview",
 	"gemini-3.8-flash",
-	"gemini-3-flash-preview",
+	"gemini-3.7-flash",
+	"gemini-3.6-flash",
+	"gemini-3.5-flash",
+	"gemini-3.5-flash-lite",
 ];
 
 let cachedDiscoveredModels;
@@ -545,7 +547,7 @@ async function discoverGeminiModels(apiKey) {
 	}
 
 	const excludedRe =
-		/(embed|imagen|veo|tts|audio|live|robotics|computer-use|image|vision|aqa|gemma|deep-research|nano|transcribe)/i;
+		/(embed|imagen|veo|tts|audio|live|robotics|computer-use|image|vision|aqa|gemma|deep-research|nano|transcribe|omni|music|lyria|banana)/i;
 
 	try {
 		const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}&pageSize=100`;
@@ -566,6 +568,7 @@ async function discoverGeminiModels(apiKey) {
 				continue;
 			}
 			const id = m.name.slice("models/".length);
+			if (/^gemini-[12]\./i.test(id)) continue;
 			if (excludedRe.test(id)) continue;
 			candidates.push(id);
 		}
@@ -638,6 +641,8 @@ function parseRateLimitInfo(errText, headers) {
 
 async function attemptSingleGeminiRequest(apiKey, model, contents) {
 	const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+	const startedAt = Date.now();
+	const elapsedSec = () => Math.round((Date.now() - startedAt) / 1000);
 
 	for (let retry = 0; retry < 2; retry++) {
 		let attempt;
@@ -645,7 +650,7 @@ async function attemptSingleGeminiRequest(apiKey, model, contents) {
 			attempt = await fetch(endpoint, {
 				method: "POST",
 				headers: { "Content-Type": "application/json" },
-				signal: AbortSignal.timeout(120_000),
+				signal: AbortSignal.timeout(240_000),
 				body: JSON.stringify({
 					contents,
 					generationConfig: {
@@ -665,6 +670,7 @@ async function attemptSingleGeminiRequest(apiKey, model, contents) {
 				kind: "transient",
 				status: isTimeout ? "timeout" : "fetch",
 				errText: fetchErr.message,
+				elapsedSec: elapsedSec(),
 			};
 		}
 
@@ -675,27 +681,39 @@ async function attemptSingleGeminiRequest(apiKey, model, contents) {
 				.join("")
 				.trim();
 			if (!rawText) {
-				return { kind: "empty" };
+				return { kind: "empty", elapsedSec: elapsedSec() };
 			}
-			return { kind: "ok", rawText };
+			return { kind: "ok", rawText, elapsedSec: elapsedSec() };
 		}
 
 		const errText = await attempt.text();
 		const shortErr = errText.slice(0, 200);
 		if (attempt.status === 404) {
-			return { kind: "not_found", status: "404", errText: shortErr };
+			return { kind: "not_found", status: "404", errText: shortErr, elapsedSec: elapsedSec() };
 		}
 		if (attempt.status === 429) {
 			const { isHardQuota, retryMs } = parseRateLimitInfo(errText, attempt.headers);
-			return { kind: "rate_limit", status: "429", errText: shortErr, isHardQuota, retryMs };
+			return {
+				kind: "rate_limit",
+				status: "429",
+				errText: shortErr,
+				isHardQuota,
+				retryMs,
+				elapsedSec: elapsedSec(),
+			};
 		}
 		if (attempt.status === 503) {
-			return { kind: "transient", status: "503", errText: shortErr };
+			return { kind: "transient", status: "503", errText: shortErr, elapsedSec: elapsedSec() };
 		}
-		return { kind: "fatal", status: String(attempt.status), errText: shortErr };
+		return {
+			kind: "fatal",
+			status: String(attempt.status),
+			errText: shortErr,
+			elapsedSec: elapsedSec(),
+		};
 	}
 
-	return { kind: "transient", status: "fetch", errText: "Network error" };
+	return { kind: "transient", status: "fetch", errText: "Network error", elapsedSec: elapsedSec() };
 }
 
 async function callGemini(apiKeyOrKeys, contents, pinnedModel = null) {
@@ -737,13 +755,13 @@ async function callGemini(apiKeyOrKeys, contents, pinnedModel = null) {
 		console.log(`  [ai] Requesting ${cand.model} (key #${cand.keyIdx + 1})...`);
 		const outcome = await attemptSingleGeminiRequest(keys[cand.keyIdx], cand.model, contents);
 		if (outcome.kind === "ok") {
-			console.log(`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> 200 OK`);
+			console.log(`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> 200 OK (${outcome.elapsedSec}s)`);
 			if (!pinnedModel) preferredWorkingModel = cand.model;
 			modelCooldownUntil.delete(cand.tag);
 			return { done: true, result: { ok: true, model: cand.model, rawText: outcome.rawText } };
 		}
 		if (outcome.kind === "empty") {
-			console.log(`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> empty response`);
+			console.log(`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> empty response (${outcome.elapsedSec}s)`);
 			return { done: true, result: { ok: false, reason: "empty-gemini-response" } };
 		}
 		lastStatus = outcome.status;
@@ -751,7 +769,7 @@ async function callGemini(apiKeyOrKeys, contents, pinnedModel = null) {
 		attempts.push(`${cand.model}:${outcome.status}`);
 
 		if (outcome.kind === "fatal") {
-			console.log(`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> ${outcome.status} (fatal)`);
+			console.log(`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> ${outcome.status} (fatal, ${outcome.elapsedSec}s)`);
 			return {
 				done: true,
 				result: {
@@ -761,14 +779,14 @@ async function callGemini(apiKeyOrKeys, contents, pinnedModel = null) {
 			};
 		}
 		if (outcome.kind === "not_found") {
-			console.log(`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> 404 (disabled)`);
+			console.log(`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> 404 (disabled, ${outcome.elapsedSec}s)`);
 			disabledModels.add(cand.tag);
 		} else if (outcome.kind === "rate_limit") {
 			console.log(
 				`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> 429 (${
 					outcome.isHardQuota
-						? "hard quota, disabled"
-						: `cooldown ${Math.round(outcome.retryMs / 1000)}s`
+						? `hard quota, disabled, ${outcome.elapsedSec}s`
+						: `cooldown ${Math.round(outcome.retryMs / 1000)}s, ${outcome.elapsedSec}s`
 				})`
 			);
 			if (outcome.isHardQuota) {
@@ -777,7 +795,9 @@ async function callGemini(apiKeyOrKeys, contents, pinnedModel = null) {
 				modelCooldownUntil.set(cand.tag, Date.now() + outcome.retryMs);
 			}
 		} else if (outcome.kind === "transient") {
-			console.log(`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> ${outcome.status} (cooldown 20s)`);
+			console.log(
+				`  [ai] ${cand.model} (key #${cand.keyIdx + 1}) -> ${outcome.status} (cooldown 20s, ${outcome.elapsedSec}s)`
+			);
 			modelCooldownUntil.set(cand.tag, Date.now() + 20_000);
 		}
 		return { done: false };
@@ -853,8 +873,79 @@ function extractTouchedPathsFromDiff(diffText) {
 	return out;
 }
 
+function extractNewPathsFromDiff(diffText) {
+	const out = new Set();
+	let currentPath = null;
+	for (const line of String(diffText || "").split(/\r?\n/)) {
+		const hdr = line.match(/^diff --git a\/.+ b\/(.+)$/);
+		if (hdr) {
+			currentPath = hdr[1].trim();
+			continue;
+		}
+		if (currentPath && /^new file mode\b/.test(line)) {
+			out.add(currentPath);
+		}
+	}
+	return out;
+}
+
+function applySurgicalEdits(crateDir, editsObj, backups) {
+	const editErrors = [];
+	let touched = false;
+	if (!editsObj || typeof editsObj !== "object" || Array.isArray(editsObj)) {
+		return { touched, editErrors };
+	}
+
+	for (const [rawRel, editList] of Object.entries(editsObj)) {
+		if (!Array.isArray(editList) || editList.length === 0) continue;
+		const resolved = resolveSafeCrateRelPath(crateDir, rawRel);
+		if (!resolved) continue;
+		if (!fs.existsSync(resolved.abs)) {
+			editErrors.push(
+				`Cannot apply edits to missing file ${resolved.relPath} (use "files" to create new files)`
+			);
+			continue;
+		}
+
+		let text = fs.readFileSync(resolved.abs, "utf8");
+		if (!backups.has(resolved.abs)) {
+			backups.set(resolved.abs, text);
+		}
+
+		let fileModified = false;
+		for (const item of editList) {
+			const target = item?.target;
+			const replacement = item?.replacement;
+			if (typeof target !== "string" || target.length === 0 || typeof replacement !== "string") {
+				editErrors.push(`Invalid edit entry on ${resolved.relPath}: requires non-empty string target and string replacement`);
+				continue;
+			}
+			const firstIdx = text.indexOf(target);
+			if (firstIdx === -1) {
+				editErrors.push(`Edit target not found in ${resolved.relPath}: ${JSON.stringify(target.slice(0, 120))}`);
+				continue;
+			}
+			if (text.indexOf(target, firstIdx + 1) !== -1) {
+				editErrors.push(
+					`Edit target matched multiple times in ${resolved.relPath}; include more surrounding context: ${JSON.stringify(target.slice(0, 120))}`
+				);
+				continue;
+			}
+			text = text.slice(0, firstIdx) + replacement + text.slice(firstIdx + target.length);
+			fileModified = true;
+			touched = true;
+		}
+
+		if (fileModified) {
+			fs.writeFileSync(resolved.abs, text, "utf8");
+		}
+	}
+
+	return { touched, editErrors };
+}
+
 async function applyGeminiPort(entry, crateDir, mihonDir, options = {}) {
-	const { mihonDiff = "", aidokuDiff = "", forced = false } =
+	const { mihonDiff = "", mihonDiffStat = "", aidokuDiff = "", forced = false } =
 		typeof options === "string" ? { mihonDiff: options } : options;
 	const apiKeys = [process.env.GEMINI_API_KEY, process.env.GEMINI_API_KEY_BACKUP]
 		.map((k) => k?.trim())
@@ -870,25 +961,50 @@ async function applyGeminiPort(entry, crateDir, mihonDir, options = {}) {
 	}
 
 	let selectedMihonFiles = allMihonFiles;
-	if (!forced && mihonDiff.trim().length > 0 && mihonDiff.length <= 12_000 && !mihonDiff.includes("new file mode")) {
+	if (!forced && mihonDiff.trim().length > 0 && mihonDiff.length <= 25_000) {
 		const touched = extractTouchedPathsFromDiff(mihonDiff);
+		const newPaths = extractNewPathsFromDiff(mihonDiff);
 		const filtered = {};
 		for (const [rel, content] of Object.entries(allMihonFiles)) {
-			if (touched.has(`${entry.mihonPath}/${rel}`) || touched.has(rel)) {
+			const fullRel = `${entry.mihonPath}/${rel}`;
+			if (newPaths.has(fullRel) || newPaths.has(rel)) {
+				continue;
+			}
+			if (touched.has(fullRel) || touched.has(rel)) {
 				filtered[rel] = content;
 			}
 		}
-		if (Object.keys(filtered).length > 0) {
+		if (Object.keys(filtered).length > 0 || newPaths.size > 0) {
 			selectedMihonFiles = filtered;
 		}
 	}
 
-	const touchesFilters = /filter|genre/i.test(mihonDiff) || /filter|genre/i.test(aidokuDiff);
+	const combinedDiff = `${mihonDiff}\n${aidokuDiff}`;
+	const touchesFilters = /filter|genre/i.test(combinedDiff);
+	const touchesSettings =
+		/preference|setting|mirror|domain|baseurl|switch|listpreference|edittext/i.test(combinedDiff);
+	const touchesWebViewJs =
+		/webview|javascript|document\.|window\.|queryselector|harvest|chapter_pages|waf|cloudflare/i.test(
+			combinedDiff
+		);
+	const touchesDescrambler = /descrambl|scrambl|canvas|tile|grid|shuffle/i.test(combinedDiff);
+
 	const currentFiles = collectCrateFiles(crateDir);
 	const filesBlock = Object.entries(currentFiles)
 		.map(([rel, content]) => {
-			if (rel === "res/filters.json" && content.length > 25_000 && !touchesFilters && !forced) {
-				return `### ${rel}\n_Omitted (${content.length} chars) — unchanged in this diff_`;
+			if (!forced) {
+				if (rel === "res/filters.json" && content.length > 4_000 && !touchesFilters) {
+					return `### ${rel}\n_Omitted (${content.length} chars) — unchanged in this diff_`;
+				}
+				if (rel === "res/settings.json" && content.length > 4_000 && !touchesSettings) {
+					return `### ${rel}\n_Omitted (${content.length} chars) — unchanged in this diff_`;
+				}
+				if (rel.startsWith("assets/") && rel.endsWith(".js") && !touchesWebViewJs) {
+					return `### ${rel}\n_Omitted (${content.length} chars) — unchanged in this diff_`;
+				}
+				if (rel === "src/descrambler.rs" && !touchesDescrambler) {
+					return `### ${rel}\n_Omitted (${content.length} chars) — unchanged in this diff_`;
+				}
 			}
 			const clipped =
 				content.length > MAX_CRATE_FILE_CHARS
@@ -903,9 +1019,15 @@ async function applyGeminiPort(entry, crateDir, mihonDir, options = {}) {
 		: "";
 	const diffSections = [];
 	if (mihonDiff.trim()) {
-		diffSections.push(
-			`Upstream Mihon git diff for ${entry.mihonPath}:\n\`\`\`diff\n${mihonDiff.slice(0, MAX_DIFF_CHARS)}\n\`\`\``
-		);
+		if (mihonDiff.length > 40_000) {
+			diffSections.push(
+				`Upstream Mihon git diff --stat for ${entry.mihonPath} (full diff was ${mihonDiff.length} chars; rely on the complete current Mihon source files below):\n\`\`\`\n${mihonDiffStat || mihonDiff.slice(0, 8000)}\n\`\`\``
+			);
+		} else {
+			diffSections.push(
+				`Upstream Mihon git diff for ${entry.mihonPath}:\n\`\`\`diff\n${mihonDiff.slice(0, MAX_DIFF_CHARS)}\n\`\`\``
+			);
+		}
 	}
 	if (aidokuDiff.trim()) {
 		diffSections.push(
@@ -943,8 +1065,16 @@ Settings, Filters & Porting policy:
 - Preserve existing working crate features (mirror switcher, settings, custom descramblers, WebView fallback) while integrating upstream API endpoints, request signing, decryption, headers, filters, and fallback hosts.
 - Do NOT skip meaningful upstream improvements or API rewrites just because a WebView fallback already exists.
 - Return \`{ "needsUpdate": false, "summary": "brief reason", "files": {} }\` ONLY if the upstream changes are strictly Android UI/Gradle boilerplate or already fully implemented with equivalent functionality in the current crate.
-- Otherwise return ONLY valid JSON containing complete updated file contents for ONLY the files in src/, res/, or assets/ that need adding or updating (never include res/source.json), plus optional \`deleteFiles\` for obsolete files:
-  { "needsUpdate": true, "summary": "what changed", "files": { "src/lib.rs": "full updated file content" }, "deleteFiles": [] }`;
+- Otherwise return ONLY valid JSON with:
+  - "edits": preferred for modifying existing files — map of relative path (\`src/...\`, \`res/...\`, \`assets/...\`) to an array of \`{ "target": "exact unique snippet from current file", "replacement": "updated snippet" }\` replacements (much faster and less error-prone than rewriting whole files!).
+  - "files": map of relative path to COMPLETE file content ONLY for newly created files or small files (< 3KB) / full rewrites (never include res/source.json).
+  - "deleteFiles": optional array of obsolete relative paths to delete.
+  Format:
+  { "needsUpdate": true, "summary": "what changed", "edits": { "src/site_key.rs": [{ "target": "...", "replacement": "..." }] }, "files": {}, "deleteFiles": [] }`;
+
+	console.log(
+		`  [ai] ${entry.id}: prompt ~${Math.round(prompt.length / 1024)}KB (diff=${Math.round((mihonDiff.length + aidokuDiff.length) / 1024)}KB, mihonFiles=${Object.keys(selectedMihonFiles).length})`
+	);
 
 	const contents = [{ role: "user", parts: [{ text: prompt }] }];
 	const backups = new Map();
@@ -977,6 +1107,13 @@ Settings, Filters & Porting policy:
 			}
 
 			let touchedThisTurn = false;
+			const { touched: editedThisTurn, editErrors } = applySurgicalEdits(
+				crateDir,
+				parsed?.edits,
+				backups
+			);
+			if (editedThisTurn) touchedThisTurn = true;
+
 			if (parsed?.files && typeof parsed.files === "object") {
 				for (const [rawRel, newContent] of Object.entries(parsed.files)) {
 					if (typeof newContent !== "string") continue;
@@ -1006,27 +1143,29 @@ Settings, Filters & Porting policy:
 				}
 			}
 
-			if (backups.size === 0 || (attempt > 0 && !touchedThisTurn)) {
+			if (editErrors.length === 0 && (backups.size === 0 || (attempt > 0 && !touchedThisTurn))) {
 				restoreBackups(backups);
 				return { applied: false, reason: "no-applicable-files" };
 			}
 
-			const checkErrors = [];
-			const compat = checkAidoku084Compat(entry, crateDir);
-			if (!compat.ok) {
-				checkErrors.push(...compat.errors);
-			}
+			const checkErrors = [...editErrors];
+			if (editErrors.length === 0) {
+				const compat = checkAidoku084Compat(entry, crateDir);
+				if (!compat.ok) {
+					checkErrors.push(...compat.errors);
+				}
 
-			try {
-				execFileSync("cargo", ["check", "--target", "wasm32-unknown-unknown"], {
-					cwd: crateDir,
-					encoding: "utf8",
-					stdio: ["ignore", "pipe", "pipe"],
-				});
-			} catch (compileErr) {
-				if (compileErr?.code !== "ENOENT") {
-					const stderr = String(compileErr.stderr || compileErr.message || "");
-					checkErrors.push(stderr);
+				try {
+					execFileSync("cargo", ["check", "--target", "wasm32-unknown-unknown"], {
+						cwd: crateDir,
+						encoding: "utf8",
+						stdio: ["ignore", "pipe", "pipe"],
+					});
+				} catch (compileErr) {
+					if (compileErr?.code !== "ENOENT") {
+						const stderr = String(compileErr.stderr || compileErr.message || "");
+						checkErrors.push(stderr);
+					}
 				}
 			}
 
@@ -1092,7 +1231,7 @@ Settings, Filters & Porting policy:
 						{
 							text:
 								`Your previous output failed verification/compilation:\n\`\`\`\n${errorText}\n\`\`\`\n` +
-								`Fix ALL errors above and return ONLY valid JSON in the exact format \`{ "needsUpdate": true, "summary": "...", "files": { "src/...": "complete fixed file content" } }\` containing ONLY the modified/added files.`,
+								`Fix ALL errors above and return ONLY valid JSON in the format \`{ "needsUpdate": true, "summary": "...", "edits": { "src/...": [{ "target": "...", "replacement": "..." }] }, "files": {} }\` containing ONLY the fixes.`,
 						},
 					],
 				});
@@ -1322,14 +1461,31 @@ async function main() {
 		const hasAidokuCode = aidokuChanged.some((f) => /\.(rs|json|js)$/i.test(f));
 		if (hasMihonCode || hasAidokuCode || force) {
 			let mihonDiff = "";
+			let mihonDiffStat = "";
 			if (entry.lastMihonCommit && latestMihon && entry.lastMihonCommit !== latestMihon) {
 				try {
 					mihonDiff = runGit(
-						["diff", entry.lastMihonCommit, latestMihon, "--", entry.mihonPath],
+						[
+							"diff",
+							entry.lastMihonCommit,
+							latestMihon,
+							"--",
+							entry.mihonPath,
+							":(exclude)*.properties",
+							":(exclude)*/i18n/*",
+						],
 						keiyoushiRepo
 					);
 				} catch {
 					mihonDiff = "";
+				}
+				try {
+					mihonDiffStat = runGit(
+						["diff", "--stat", entry.lastMihonCommit, latestMihon, "--", entry.mihonPath],
+						keiyoushiRepo
+					);
+				} catch {
+					mihonDiffStat = "";
 				}
 			}
 			let aidokuDiff = "";
@@ -1358,6 +1514,7 @@ async function main() {
 			aiExtensionsAttempted++;
 			aiResult = await applyGeminiPort(entry, crateDir, mihonDir, {
 				mihonDiff,
+				mihonDiffStat,
 				aidokuDiff,
 				forced: force,
 			});
