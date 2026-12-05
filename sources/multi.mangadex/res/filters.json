@@ -10,17 +10,28 @@
 		"title": "Sort",
 		"canAscend": true,
 		"options": [
+			"Title",
 			"Latest Chapter",
-			"Relevance",
 			"Follows",
 			"Created Date",
 			"Last Updated",
-			"Title"
+			"Relevance",
+			"Year",
+			"Rating"
 		],
 		"default": {
-			"index": 0,
+			"index": 5,
 			"ascending": false
 		}
+	},
+	{
+		"type": "select",
+		"id": "createdAtSince",
+		"title": "Created Within",
+		"options": ["Any", "1 day", "1 week", "1 month", "1 year"],
+		"values": ["0", "1", "7", "30", "365"],
+		"default": "0",
+		"hideFromHeader": true
 	},
 	{
 		"type": "multi-select",
@@ -51,8 +62,8 @@
 		"id": "demographic",
 		"title": "Demographic",
 		"usesTagStyle": true,
-		"options": ["Shounen", "Shoujo", "Seinen", "Josei"],
-		"ids": ["shounen", "shoujo", "seinen", "josei"]
+		"options": ["None", "Shounen", "Shoujo", "Seinen", "Josei"],
+		"ids": ["none", "shounen", "shoujo", "seinen", "josei"]
 	},
 	{
 		"type": "multi-select",

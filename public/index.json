@@ -43,9 +43,9 @@
 		{
 			"id": "en.mangadot",
 			"name": "MangaDotNet",
-			"version": 21,
-			"iconURL": "icons/en.mangadot-v21.png",
-			"downloadURL": "sources/en.mangadot-v21.aix",
+			"version": 22,
+			"iconURL": "icons/en.mangadot-v22.png",
+			"downloadURL": "sources/en.mangadot-v22.aix",
 			"languages": [
 				"ar",
 				"bg",
@@ -262,9 +262,9 @@
 		{
 			"id": "multi.mangadex",
 			"name": "MangaDex",
-			"version": 16,
-			"iconURL": "icons/multi.mangadex-v16.png",
-			"downloadURL": "sources/multi.mangadex-v16.aix",
+			"version": 17,
+			"iconURL": "icons/multi.mangadex-v17.png",
+			"downloadURL": "sources/multi.mangadex-v17.aix",
 			"languages": [
 				"en",
 				"sq",

@@ -86,12 +86,14 @@ impl Source for MangaDex {
 					let key = format!(
 						"order[{}]",
 						match index {
-							0 => "latestUploadedChapter",
-							1 => "relevance",
+							0 => "title",
+							1 => "latestUploadedChapter",
 							2 => "followedCount",
 							3 => "createdAt",
 							4 => "updatedAt",
-							5 => "title",
+							5 => "relevance",
+							6 => "year",
+							7 => "rating",
 							_ =>
 								return Err(AidokuError::Message(
 									"Invalid sort filter index".into()
@@ -144,9 +146,25 @@ impl Source for MangaDex {
 				},
 				// has available chapters toggle
 				FilterValue::Check { value: 0, .. } => has_available_chapters = false,
-				// includedTagsMode and excludedTagsMode
+				// includedTagsMode, excludedTagsMode, and createdAtSince
 				FilterValue::Select { id, value } => {
-					qs.push(&id, Some(&value));
+					if id == "createdAtSince" {
+						if let Ok(days) = value.parse::<i64>() {
+							if days > 0 {
+								use aidoku::imports::std::current_date;
+								use chrono::{TimeZone, Utc};
+								let since_ts = current_date() - (days * 86400);
+								let formatted = Utc
+									.timestamp_opt(since_ts, 0)
+									.unwrap()
+									.format("%Y-%m-%dT%H:%M:%S")
+									.to_string();
+								qs.push("createdAtSince", Some(&formatted));
+							}
+						}
+					} else {
+						qs.push(&id, Some(&value));
+					}
 				}
 				_ => continue,
 			}

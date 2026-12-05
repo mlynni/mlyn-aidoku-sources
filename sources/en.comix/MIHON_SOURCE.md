@@ -1,7 +1,7 @@
 # Mihon Source Reference: Comix
 
 - **Mihon Path:** `src/en/comix`
-- **Mihon Version Code:** `68`
+- **Mihon Version Code:** `69`
 - **Aidoku Suggested ID:** `en.comix`
 - **Base URL:** https://comix.to
 - **Languages (1):** en
@@ -9,10 +9,10 @@
 - **Architecture:** Custom (Filter.CheckBox, Filter.TriState, KeiSource)
 
 ## Extracted Kotlin Files
-- `src/eu/kanade/tachiyomi/extension/en/comix/ApicoreKey.kt`
 - `src/eu/kanade/tachiyomi/extension/en/comix/Comix.kt`
 - `src/eu/kanade/tachiyomi/extension/en/comix/Dto.kt`
 - `src/eu/kanade/tachiyomi/extension/en/comix/Filters.kt`
+- `src/eu/kanade/tachiyomi/extension/en/comix/SecureKey.kt`
 - `src/eu/kanade/tachiyomi/extension/en/comix/SiteKey.kt`
 - `src/eu/kanade/tachiyomi/extension/en/comix/SiteKeys.kt`
 
