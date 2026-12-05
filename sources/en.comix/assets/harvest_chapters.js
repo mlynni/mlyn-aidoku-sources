@@ -22,7 +22,7 @@
         if (!document.getElementById("__comix_wv_fix")) {
             const style = document.createElement("style");
             style.id = "__comix_wv_fix";
-            style.textContent = "html, body { width: 390px !important; min-width: 390px !important; }";
+            style.textContent = "html, body { width: 390px !important; min-width: 390px !important; } !important;";
             (document.head || document.documentElement).appendChild(style);
         }
     };
@@ -112,7 +112,10 @@
             return { id: 10702, name: textOf(officialSpan) || "Official", isOfficial: true };
         }
         const uploader = row.querySelector('a[href^="/u/"]');
-        return uploader && textOf(uploader) ? { id: null, name: textOf(uploader), isOfficial: false } : null;
+        if (uploader && textOf(uploader)) {
+            return { id: null, name: textOf(uploader), isOfficial: false };
+        }
+        return { id: null, name: "Unknown", isOfficial: false };
     };
 
     const votesOf = (row) => {
