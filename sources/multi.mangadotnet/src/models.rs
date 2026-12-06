@@ -215,11 +215,11 @@ impl From<MangaItem> for Manga {
 			description: value.description,
 			url: Some(format!("{BASE_URL}/manga/{}", value.id)),
 			tags: Some(new_tags),
-			status: match value.status.as_str() {
-				"Ongoing" => MangaStatus::Ongoing,
-				"Completed" => MangaStatus::Completed,
-				"Cancelled" => MangaStatus::Cancelled,
-				"Hiatus" => MangaStatus::Hiatus,
+			status: match value.status.to_lowercase().as_str() {
+				"ongoing" => MangaStatus::Ongoing,
+				"completed" => MangaStatus::Completed,
+				"cancelled" => MangaStatus::Cancelled,
+				"hiatus" => MangaStatus::Hiatus,
 				_ => MangaStatus::Unknown,
 			},
 			content_rating: if value.is_adult {

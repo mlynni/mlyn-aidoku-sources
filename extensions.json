@@ -9,18 +9,18 @@
 			"name": "Atsumaru",
 			"mihonPath": "src/en/atsumaru",
 			"aidokuPath": "sources/en.atsumaru",
-			"version": 12,
+			"version": 13,
 			"languages": [
 				"en"
 			],
 			"contentRating": 1,
 			"baseURL": "https://atsu.moe",
 			"minAppVersion": "0.7.1",
-			"packageFile": "en.atsumaru-v12.aix",
-			"iconFile": "en.atsumaru-v12.png",
+			"packageFile": "en.atsumaru-v13.aix",
+			"iconFile": "en.atsumaru-v13.png",
 			"status": "ready",
 			"autoSync": true,
-			"lastMihonCommit": "9068def0244d02334b1842e6a42811e14d94701f",
+			"lastMihonCommit": "0a4572b5c34f355d9c78ceceb8770b84e5cdde49",
 			"lastAidokuCommit": "1d8567666735721cc8a0f632ff4191c78e3e6079"
 		},
 		{
@@ -40,7 +40,7 @@
 			"status": "ready",
 			"autoSync": true,
 			"customRust": true,
-			"lastMihonCommit": "4cdd8948d6b4e4048db4b180692f23e408b60e84",
+			"lastMihonCommit": "0a4572b5c34f355d9c78ceceb8770b84e5cdde49",
 			"lastAidokuCommit": "bef3b479995b5b08b4759fdc1acca4d2c679014a"
 		},
 		{
@@ -48,7 +48,7 @@
 			"name": "MangaDex",
 			"mihonPath": "src/all/mangadex",
 			"aidokuPath": "sources/multi.mangadex",
-			"version": 17,
+			"version": 18,
 			"languages": [
 				"en",
 				"sq",
@@ -108,10 +108,10 @@
 			"contentRating": 1,
 			"baseURL": "https://mangadex.org",
 			"minAppVersion": "0.7.1",
-			"packageFile": "multi.mangadex-v17.aix",
-			"iconFile": "multi.mangadex-v17.png",
+			"packageFile": "multi.mangadex-v18.aix",
+			"iconFile": "multi.mangadex-v18.png",
 			"status": "ready",
-			"lastMihonCommit": "48c302ab7b60f9db7c1eb1f22030989fd950b8c6",
+			"lastMihonCommit": "0a4572b5c34f355d9c78ceceb8770b84e5cdde49",
 			"lastAidokuCommit": "6ed4215e1572155e57ccdda5a4814735d48d53ea",
 			"autoSync": true
 		},
@@ -120,7 +120,7 @@
 			"name": "MangaFire",
 			"mihonPath": "src/all/mangafire",
 			"aidokuPath": "sources/multi.mangafire",
-			"version": 9,
+			"version": 10,
 			"languages": [
 				"en",
 				"es",
@@ -133,10 +133,10 @@
 			"contentRating": 1,
 			"baseURL": "https://mangafire.to",
 			"minAppVersion": "0.7.1",
-			"packageFile": "multi.mangafire-v9.aix",
-			"iconFile": "multi.mangafire-v9.png",
+			"packageFile": "multi.mangafire-v10.aix",
+			"iconFile": "multi.mangafire-v10.png",
 			"status": "ready",
-			"lastMihonCommit": "de6282d728ab65098f55477afbe0d43ef135121b",
+			"lastMihonCommit": "0a4572b5c34f355d9c78ceceb8770b84e5cdde49",
 			"lastAidokuCommit": "4f8922e1c939285ce6687e4af225d22d0deec093",
 			"autoSync": true
 		},
@@ -224,7 +224,7 @@
 			"name": "Mangaball",
 			"mihonPath": "src/all/mangaball",
 			"aidokuPath": "sources/multi.mangaball",
-			"version": 17,
+			"version": 18,
 			"languages": [
 				"en",
 				"ar",
@@ -264,10 +264,10 @@
 			"contentRating": 1,
 			"baseURL": "https://mangaball.net",
 			"minAppVersion": "0.7.1",
-			"packageFile": "multi.mangaball-v17.aix",
-			"iconFile": "multi.mangaball-v17.png",
+			"packageFile": "multi.mangaball-v18.aix",
+			"iconFile": "multi.mangaball-v18.png",
 			"status": "ready",
-			"lastMihonCommit": "2fd04d3b26f242cd2c400c77056ee28cc06c7e7a",
+			"lastMihonCommit": "0a4572b5c34f355d9c78ceceb8770b84e5cdde49",
 			"lastAidokuCommit": "a607bebe5a5249a3127ebace31b7bdf865f65efa",
 			"autoSync": true,
 			"customRust": true
@@ -329,7 +329,7 @@
 			"packageFile": "en.mangadot-v22.aix",
 			"iconFile": "en.mangadot-v22.png",
 			"status": "ready",
-			"lastMihonCommit": "7cf19ed9096cd9101a351d43dc848a76ecf9942d",
+			"lastMihonCommit": "0a4572b5c34f355d9c78ceceb8770b84e5cdde49",
 			"lastAidokuCommit": null,
 			"autoSync": true
 		},
@@ -338,7 +338,7 @@
 			"name": "Mangadotnet",
 			"mihonPath": "src/all/mangadotnet",
 			"aidokuPath": "sources/multi.mangadotnet",
-			"version": 12,
+			"version": 13,
 			"languages": [
 				"ar",
 				"bg",
@@ -387,10 +387,10 @@
 			"contentRating": 1,
 			"baseURL": "https://mangadot.to",
 			"minAppVersion": "0.9.0",
-			"packageFile": "multi.mangadotnet-v12.aix",
-			"iconFile": "multi.mangadotnet-v12.png",
+			"packageFile": "multi.mangadotnet-v13.aix",
+			"iconFile": "multi.mangadotnet-v13.png",
 			"status": "ready",
-			"lastMihonCommit": "7cf19ed9096cd9101a351d43dc848a76ecf9942d",
+			"lastMihonCommit": "0a4572b5c34f355d9c78ceceb8770b84e5cdde49",
 			"lastAidokuCommit": "4bbc63f971d0eca38dd071ae7fb48b67addb8124",
 			"autoSync": true
 		},

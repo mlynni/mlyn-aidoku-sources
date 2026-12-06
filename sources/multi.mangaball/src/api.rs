@@ -71,8 +71,20 @@ impl SearchParams {
 		if let Some(keyword) = &self.query {
 			set("keyword", keyword.trim());
 		}
-		set("sort_by", self.sort);
-		set("sort_order", if self.ascending { "asc" } else { "desc" });
+		// Upstream: API only orders by relevance when sort_by is omitted.
+		// Keyword-less browse falls back to lastupdate.
+		let effective_sort = if self.sort == "relevance" { 
+			None 
+		} else if self.query.is_none() && self.sort.is_empty() {
+			Some("lastupdate")
+		} else {
+			Some(self.sort)
+		};
+
+		if let Some(sort) = effective_sort {
+			set("sort_by", sort);
+			set("sort_order", if self.ascending { "asc" } else { "desc" });
+		}
 		set("adult_mode", &self.adult_mode);
 		set("tag_mode", &self.tag_mode);
 		let languages = self

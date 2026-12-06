@@ -50,7 +50,12 @@ fn section_request(id: &str, page: i32) -> Result<Option<Request>> {
 		return Ok(None);
 	}
 	let timeframe = RANKED.contains(&id).then(|| settings::timeframe(id));
-	request(&params.feed_url(id, page, timeframe.as_deref())?).map(Some)
+	let timeframe = if id == POPULAR {
+			Some(settings::timeframe(id))
+		} else {
+			RANKED.contains(&id).then(|| settings::timeframe(id))
+		};
+		request(&params.feed_url(id, page, timeframe.as_deref())?).map(Some)
 }
 
 fn feed_items(response: Response) -> Result<(Vec<FeedItem>, bool)> {

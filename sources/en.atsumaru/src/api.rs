@@ -152,7 +152,10 @@ impl SearchParams {
 		search
 	}
 
-	pub fn feed_url(&self, id: &str, page: i32, timeframe: Option<&str>) -> Result<String> {
+	pub fn feed_url(&self, id: &str, page: i32, mut timeframe: Option<&str>) -> Result<String> {
+		if id == "popular" && timeframe.is_none() {
+			timeframe = Some("daily");
+		}
 		let mut query = QueryParameters::new();
 		match id {
 			"genreSpotlight" => query.push("genre", Some(spotlight_genre())),

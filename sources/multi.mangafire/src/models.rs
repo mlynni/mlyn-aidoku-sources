@@ -23,7 +23,7 @@ pub struct ApiManga {
 	pub slug: Option<String>,
 	pub title: String,
 	pub poster: Option<ApiPoster>,
-	#[serde(rename = "latestChapter")]
+	#[serde(rename = "latest_chapter")]
 	pub latest_chapter: Option<f32>,
 }
 

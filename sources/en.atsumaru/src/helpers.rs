@@ -230,8 +230,8 @@ pub fn arrange_chapters(
 		};
 		by_number
 			.then_with(|| priority(a).cmp(&priority(b)))
-			.then(by_keep)
 			.then(b.created_at.cmp(&a.created_at))
+			.then(by_keep)
 			.then_with(|| a.id.cmp(&b.id))
 	});
 	let mut selected = None;

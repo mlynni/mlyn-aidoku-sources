@@ -367,7 +367,7 @@ impl ListingProvider for MangaDex {
 					ascending: false,
 				}],
 			),
-			"latest" => self.get_latest_manga(page),
+			"latest" => self.get_latest_manga_list(page),
 			"library" => self.get_library(page),
 			_ if listing.id.starts_with(CUSTOM_LIST_PREFIX) => {
 				self.get_mangadex_list(&listing.id[CUSTOM_LIST_PREFIX.len()..])
@@ -439,7 +439,7 @@ impl MangaDex {
 	}
 
 	// get the manga associated with the latest uploaded chapters
-	fn get_latest_manga(&self, page: i32) -> Result<MangaPageResult> {
+	fn get_latest_manga_list(&self, page: i32) -> Result<MangaPageResult> {
 		let languages = settings::get_languages_with_key("translatedLanguage")?;
 		let content_ratings = settings::get_content_ratings()?;
 

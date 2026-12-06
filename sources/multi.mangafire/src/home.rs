@@ -32,10 +32,10 @@ impl Home for MangaFire {
 
 		let responses: [core::result::Result<Response, RequestError>; 2] = Request::send_all([
 			api_request(
-				"/top-titles",
+				"/titles",
 				&mut [
-					("type".into(), "trending".into()),
-					("days".into(), "1".into()),
+					("order[views_30d]".into(), "desc".into()),
+					("page".into(), "1".into()),
 					("limit".into(), "30".into()),
 				],
 			)?,

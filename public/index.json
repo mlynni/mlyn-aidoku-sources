@@ -4,9 +4,9 @@
 		{
 			"id": "en.atsumaru",
 			"name": "Atsumaru",
-			"version": 12,
-			"iconURL": "icons/en.atsumaru-v12.png",
-			"downloadURL": "sources/en.atsumaru-v12.aix",
+			"version": 13,
+			"iconURL": "icons/en.atsumaru-v13.png",
+			"downloadURL": "sources/en.atsumaru-v13.aix",
 			"languages": [
 				"en"
 			],
@@ -216,9 +216,9 @@
 		{
 			"id": "multi.mangaball",
 			"name": "Mangaball",
-			"version": 17,
-			"iconURL": "icons/multi.mangaball-v17.png",
-			"downloadURL": "sources/multi.mangaball-v17.aix",
+			"version": 18,
+			"iconURL": "icons/multi.mangaball-v18.png",
+			"downloadURL": "sources/multi.mangaball-v18.aix",
 			"languages": [
 				"en",
 				"ar",
@@ -262,9 +262,9 @@
 		{
 			"id": "multi.mangadex",
 			"name": "MangaDex",
-			"version": 17,
-			"iconURL": "icons/multi.mangadex-v17.png",
-			"downloadURL": "sources/multi.mangadex-v17.aix",
+			"version": 18,
+			"iconURL": "icons/multi.mangadex-v18.png",
+			"downloadURL": "sources/multi.mangadex-v18.aix",
 			"languages": [
 				"en",
 				"sq",
@@ -328,9 +328,9 @@
 		{
 			"id": "multi.mangadotnet",
 			"name": "Mangadotnet",
-			"version": 12,
-			"iconURL": "icons/multi.mangadotnet-v12.png",
-			"downloadURL": "sources/multi.mangadotnet-v12.aix",
+			"version": 13,
+			"iconURL": "icons/multi.mangadotnet-v13.png",
+			"downloadURL": "sources/multi.mangadotnet-v13.aix",
 			"languages": [
 				"ar",
 				"bg",
@@ -383,9 +383,9 @@
 		{
 			"id": "multi.mangafire",
 			"name": "MangaFire",
-			"version": 9,
-			"iconURL": "icons/multi.mangafire-v9.png",
-			"downloadURL": "sources/multi.mangafire-v9.aix",
+			"version": 10,
+			"iconURL": "icons/multi.mangafire-v10.png",
+			"downloadURL": "sources/multi.mangafire-v10.aix",
 			"languages": [
 				"en",
 				"es",

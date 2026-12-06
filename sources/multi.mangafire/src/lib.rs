@@ -300,8 +300,8 @@ impl Source for MangaFire {
 impl ListingProvider for MangaFire {
 	fn get_manga_list(&self, listing: Listing, page: i32) -> Result<MangaPageResult> {
 		let index = match listing.id.as_str() {
-			"popular" => 9,
-			"latest" => 1,
+			"popular" => 9, // views_30d
+			"latest" => 1,  // chapter_updated_at
 			_ => bail!("Invalid listing"),
 		};
 		self.get_search_manga_list(
