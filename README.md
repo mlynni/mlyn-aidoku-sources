@@ -24,17 +24,17 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 
 | Source | ID | Version | Languages | Min. Aidoku | Base URL | Notes |
 |---|---|---:|---|---:|---|---|
-| Atsumaru | `en.atsumaru` | `v12` | `en` | `0.7.1` | https://atsu.moe | Direct JSON API |
-| Comix | `en.comix` | `v40` | `en` | `0.8.4` | https://comix.to | Fast signed API (`SiteKey`/`ApicoreKey`, `x-enc` v2) + parallel chapters & lightweight `/robots.txt` WebView signed-API fallback |
+| Atsumaru | `en.atsumaru` | `v13` | `en` | `0.7.1` | https://atsu.moe | Direct JSON API |
+| Comix | `en.comix` | `v41` | `en` | `0.8.4` | https://comix.to | Fast signed API (`SiteKey`/`SecureKey`, `x-enc` v3 binary deflate) + parallel chapters & lightweight `/robots.txt` WebView fallback |
 | Kagane | `multi.kagane` | `v26` | 15 languages | `0.7.1` | https://kagane.moe | Multi-language manhwa & manga |
 | MANGA Plus | `multi.mangaplus` | `v6` | 9 languages | `0.7.2` | https://mangaplus.shueisha.co.jp | Official Shueisha releases |
-| Mangaball | `multi.mangaball` | `v15` | 34 languages (incl. `uk`) | `0.7.1` | https://mangaball.com | Multi-CDN poster fallback & `.512.jpg` cover optimization |
+| Mangaball | `multi.mangaball` | `v19` | 34 languages (incl. `uk`) | `0.7.1` | https://mangaball.com | Multi-CDN poster fallback & `.512.jpg` cover optimization |
 | MangaBat | `en.mangabat` | `v9` | `en` | `0.7.1` | https://www.mangabats.com | `mangabox` template |
-| MangaDex | `multi.mangadex` | `v16` | 54 languages (incl. `uk`, `en`) | `0.7.1` | https://mangadex.org | Public API |
-| MangaDotNet | `en.mangadot` | `v20` | 43 languages (incl. `uk`) | `0.8.3` | https://mangadot.net | Single-group chapter deduplication |
-| Mangadotnet | `multi.mangadotnet` | `v10` | 43 languages (incl. `uk`) | `0.9.0` | https://mangadot.net | Aidoku 0.9.0+ variant |
-| MangaFire | `multi.mangafire` | `v9` | 7 languages | `0.7.1` | https://mangafire.to | Multi-language catalog |
-| Mangago | `en.mangago` | `v4` | `en` | `0.7.1` | https://www.mangago.me | 18+ / NSFW |
+| MangaDex | `multi.mangadex` | `v19` | 54 languages (incl. `uk`, `en`) | `0.7.1` | https://mangadex.org | Public API |
+| MangaDotNet | `en.mangadot` | `v22` | 43 languages (incl. `uk`) | `0.8.3` | https://mangadot.net | Single-group chapter deduplication |
+| Mangadotnet | `multi.mangadotnet` | `v13` | 43 languages (incl. `uk`) | `0.9.0` | https://mangadot.net | Aidoku 0.9.0+ variant |
+| MangaFire | `multi.mangafire` | `v11` | 7 languages | `0.7.1` | https://mangafire.to | Multi-language catalog |
+| Mangago | `en.mangago` | `v5` | `en` | `0.7.1` | https://www.mangago.me | 18+ / NSFW |
 | MangaKakalot | `en.mangakakalot` | `v6` | `en` | `0.7.1` | https://www.mangakakalot.gg | `mangabox` template |
 | MangaNato | `en.manganato` | `v8` | `en` | `0.7.1` | https://www.manganato.gg | `mangabox` template |
 | MangaNelo | `en.manganelo` | `v4` | `en` | `0.7.1` | https://www.nelomanga.net | `mangabox` template |

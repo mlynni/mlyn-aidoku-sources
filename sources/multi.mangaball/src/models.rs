@@ -291,7 +291,6 @@ impl Title {
 			Some("completed") => MangaStatus::Completed,
 			Some("hiatus" | "on_hold") => MangaStatus::Hiatus,
 			Some("cancelled") => MangaStatus::Cancelled,
-			Some("cancelled") => MangaStatus::Cancelled,
 			_ => MangaStatus::Unknown,
 		};
 		let mut manga = Manga {

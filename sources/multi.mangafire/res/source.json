@@ -2,7 +2,7 @@
 	"info": {
 		"id": "multi.mangafire",
 		"name": "MangaFire",
-		"version": 10,
+		"version": 11,
 		"url": "https://mangafire.to",
 		"contentRating": 1,
 		"languages": [

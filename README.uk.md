@@ -24,17 +24,17 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 
 | Джерело | ID | Версія | Мови | Мін. Aidoku | Базовий URL | Примітки |
 |---|---|---:|---|---:|---|---|
-| Atsumaru | `en.atsumaru` | `v12` | `en` | `0.7.1` | https://atsu.moe | Пряме JSON API |
-| Comix | `en.comix` | `v40` | `en` | `0.8.4` | https://comix.to | Швидкий підписаний API (`SiteKey`/`ApicoreKey`, `x-enc` v2) + паралельні глави та легкий WebView (`/robots.txt`) фолбек |
+| Atsumaru | `en.atsumaru` | `v13` | `en` | `0.7.1` | https://atsu.moe | Пряме JSON API |
+| Comix | `en.comix` | `v41` | `en` | `0.8.4` | https://comix.to | Швидкий підписаний API (`SiteKey`/`SecureKey`, `x-enc` v3 binary deflate) + паралельні глави та легкий WebView (`/robots.txt`) фолбек |
 | Kagane | `multi.kagane` | `v26` | 15 мов | `0.7.1` | https://kagane.moe | Манхва та манґа |
 | MANGA Plus | `multi.mangaplus` | `v6` | 9 мов | `0.7.2` | https://mangaplus.shueisha.co.jp | Офіційні релізи Shueisha |
-| Mangaball | `multi.mangaball` | `v15` | 34 мови (incl. `uk`) | `0.7.1` | https://mangaball.com | Мульти-CDN фолбек постерів і `.512.jpg` |
+| Mangaball | `multi.mangaball` | `v19` | 34 мови (incl. `uk`) | `0.7.1` | https://mangaball.com | Мульти-CDN фолбек постерів і `.512.jpg` |
 | MangaBat | `en.mangabat` | `v9` | `en` | `0.7.1` | https://www.mangabats.com | Шаблон `mangabox` |
-| MangaDex | `multi.mangadex` | `v16` | 54 мови (incl. `uk`, `en`) | `0.7.1` | https://mangadex.org | Публічне API |
-| MangaDotNet | `en.mangadot` | `v20` | 43 мови (incl. `uk`) | `0.8.3` | https://mangadot.net | Групування глав під одну команду |
-| Mangadotnet | `multi.mangadotnet` | `v10` | 43 мови (incl. `uk`) | `0.9.0` | https://mangadot.net | Варіант під Aidoku 0.9.0+ |
-| MangaFire | `multi.mangafire` | `v9` | 7 мов | `0.7.1` | https://mangafire.to | Мультимовний каталог |
-| Mangago | `en.mangago` | `v4` | `en` | `0.7.1` | https://www.mangago.me | 18+ / NSFW |
+| MangaDex | `multi.mangadex` | `v19` | 54 мови (incl. `uk`, `en`) | `0.7.1` | https://mangadex.org | Публічне API |
+| MangaDotNet | `en.mangadot` | `v22` | 43 мови (incl. `uk`) | `0.8.3` | https://mangadot.net | Групування глав під одну команду |
+| Mangadotnet | `multi.mangadotnet` | `v13` | 43 мови (incl. `uk`) | `0.9.0` | https://mangadot.net | Варіант під Aidoku 0.9.0+ |
+| MangaFire | `multi.mangafire` | `v11` | 7 мов | `0.7.1` | https://mangafire.to | Мультимовний каталог |
+| Mangago | `en.mangago` | `v5` | `en` | `0.7.1` | https://www.mangago.me | 18+ / NSFW |
 | MangaKakalot | `en.mangakakalot` | `v6` | `en` | `0.7.1` | https://www.mangakakalot.gg | Шаблон `mangabox` |
 | MangaNato | `en.manganato` | `v8` | `en` | `0.7.1` | https://www.manganato.gg | Шаблон `mangabox` |
 | MangaNelo | `en.manganelo` | `v4` | `en` | `0.7.1` | https://www.nelomanga.net | Шаблон `mangabox` |

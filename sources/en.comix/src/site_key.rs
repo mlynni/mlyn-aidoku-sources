@@ -1,31 +1,32 @@
-use crate::settings;
+use crate::{settings, web};
 use aidoku::{
 	HashMap, Result,
 	alloc::{String, Vec, format, string::ToString, vec},
-	imports::{js::JsContext, net::Request},
+	imports::net::Request,
 	prelude::*,
 };
 
 pub const USER_AGENT: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 const MASK_SIZE: usize = 1024;
 const MATERIAL_SIZE: usize = 64 + MASK_SIZE;
-
-const PRELUDE_JS: &str = r#"
-globalThis.__t = (fn) => { let m; return () => (m || (fn((m = { exports: {} }).exports, m), fn = null), m.exports); };
-globalThis.__n = (a, b) => { let c = {}; for (var d in a) Object.defineProperty(c, d, { get: a[d], enumerable: true }); return b || Object.defineProperty(c, Symbol.toStringTag, { value: 'Module' }), c; };
-globalThis.__r = (a, b, c) => (c = a != null ? Object.create(Object.getPrototypeOf(a)) : {},
-	((t, e) => { if (e && typeof e === 'object' || typeof e === 'function') for (const k of Object.getOwnPropertyNames(e)) if (!Object.prototype.hasOwnProperty.call(t, k) && k !== 'default') Object.defineProperty(t, k, { get: () => e[k], enumerable: true }); return t; })(
-		Object.defineProperty(c, 'default', { value: a, enumerable: true }), a));
-"#;
+const SIGNED_PREFIX: &str = "z|";
+const CACHE_PREFIX: &str = "v3|";
 
 const FIND_KEY_JS: &str = r#"
 (() => {
 	for (const name of Object.getOwnPropertyNames(globalThis)) {
-		let value;
-		try { value = globalThis[name]; } catch (e) { continue; }
-		if (!value || typeof value !== 'object' || typeof value.kid !== 'string' || typeof value.material !== 'function') continue;
-		const material = value.material();
-		if (material && material.length === 1088) return value.kid + ',' + Array.from(material).join(',');
+		let holder;
+		try { holder = globalThis[name]; } catch (e) { continue; }
+		if (!holder || typeof holder !== 'object') continue;
+		const proto = Object.getPrototypeOf(holder);
+		if (proto !== null && proto !== Object.prototype) continue;
+		for (const key of Object.getOwnPropertyNames(holder)) {
+			let value;
+			try { value = holder[key]; } catch (e) { continue; }
+			if (!value || typeof value !== 'object' || typeof value.kid !== 'string' || typeof value.material !== 'function') continue;
+			const material = value.material();
+			if (material && material.length === 1088) return value.kid + ',' + Array.from(material).join(',');
+		}
 	}
 	return '';
 })()
@@ -90,13 +91,28 @@ impl SiteKey {
 	}
 
 	pub fn sign(&self, api_path: &str, params: &[(String, String)]) -> String {
-		let canon = canonical(api_path, params);
-		let first = compress(&self.inner, canon.as_bytes());
+		let prefixed = format!("{SIGNED_PREFIX}{}", canonical(api_path, params));
+		let first = compress(&self.inner, prefixed.as_bytes());
 		let digest = compress(&self.outer, &first);
-		format!("{}.{}", self.id, encode_base64url_nopad(&digest[..12]))
+		format!("{}~{}", self.id, encode_base64url_nopad(&digest[..12]))
 	}
 
-	pub fn decrypt(&self, encoded: &str) -> Result<String> {
+	pub fn decrypt(&self, data: &[u8]) -> Result<String> {
+		if data.len() < 2 {
+			bail!("Encrypted response is too short");
+		}
+		let start = ((data[0] as usize) << 8) | (data[1] as usize);
+		let rotation = start % MASK_SIZE;
+		let mut deflated = Vec::with_capacity(data.len() - 2);
+		for (i, &byte) in data[2..].iter().enumerate() {
+			deflated.push(byte ^ self.mask[(rotation + i) % MASK_SIZE]);
+		}
+		let plain = miniz_oxide::inflate::decompress_to_vec(&deflated)
+			.map_err(|_| error!("Failed to inflate Comix encrypted response"))?;
+		String::from_utf8(plain).map_err(|_| error!("Decrypted response is not valid UTF-8"))
+	}
+
+	pub fn decrypt_v2(&self, encoded: &str) -> Result<String> {
 		let data = decode_base64(encoded).ok_or_else(|| error!("Invalid base64 payload"))?;
 		if data.len() < 2 {
 			bail!("Encrypted response is too short");
@@ -114,7 +130,7 @@ impl SiteKey {
 impl CachedSiteKey {
 	pub fn serialize(&self) -> String {
 		format!(
-			"{}|{}|{}",
+			"{CACHE_PREFIX}{}|{}|{}",
 			self.build,
 			self.key.id,
 			encode_base64url_nopad(&self.key.raw_material)
@@ -122,7 +138,8 @@ impl CachedSiteKey {
 	}
 
 	pub fn deserialize(raw: &str) -> Option<Self> {
-		let mut parts = raw.splitn(3, '|');
+		let rest = raw.strip_prefix(CACHE_PREFIX)?;
+		let mut parts = rest.splitn(3, '|');
 		let build = parts.next()?.trim();
 		let id = parts.next()?.trim();
 		let b64 = parts.next()?.trim();
@@ -383,69 +400,21 @@ fn extract_build_id(main_url: &str) -> Option<String> {
 	(!build.is_empty()).then(|| build.to_string())
 }
 
-fn find_apicore_import(main_js: &str) -> Option<String> {
-	let pos = main_js.find("./apicore-")?;
+fn find_secure_import(main_js: &str) -> Option<String> {
+	let pos = main_js.find("./secure-")?;
 	let after = &main_js[pos..];
 	let end = after.find(".js")?;
-	Some(after[..end + 3].to_string())
-}
-
-fn rewrite_apicore(source: &str) -> String {
-	let mut out = String::with_capacity(source.len());
-
-	// Replace `import{n as A,r as B,t as C}from"...";` without regex.
-	let mut cursor = 0;
-	while let Some(rel_imp) = source[cursor..].find("import{") {
-		let imp_start = cursor + rel_imp;
-		if let Some(rel_brace) = source[imp_start..].find('}') {
-			let brace_end = imp_start + rel_brace;
-			let after_brace = source[brace_end + 1..].trim_start();
-			if let Some(after_from) = after_brace.strip_prefix("from") {
-				let after_from_trimmed = after_from.trim_start();
-				if let Some(quote) = after_from_trimmed.bytes().next().filter(|&b| b == b'"' || b == b'\'')
-					&& let Some(close_q) = after_from_trimmed[1..].find(quote as char)
-				{
-					let specifiers = &source[imp_start + 7..brace_end];
-					let mut bindings = Vec::new();
-					for part in specifiers.split(',') {
-						let mut tokens = part.split(" as ");
-						if let (Some(orig), Some(alias)) = (tokens.next(), tokens.next()) {
-							let orig = orig.trim();
-							let alias = alias.trim();
-							if matches!(orig, "n" | "r" | "t") && !alias.is_empty() {
-								bindings.push(format!("{alias}=globalThis.__{orig}"));
-							}
-						}
-					}
-					let from_offset =
-						(after_from_trimmed.as_ptr() as usize) - (source.as_ptr() as usize);
-					let mut stmt_end = from_offset + 1 + close_q + 1;
-					if source.as_bytes().get(stmt_end) == Some(&b';') {
-						stmt_end += 1;
-					}
-					out.push_str(&source[cursor..imp_start]);
-					if !bindings.is_empty() {
-						out.push_str("const ");
-						out.push_str(&bindings.join(","));
-						out.push(';');
-					}
-					cursor = stmt_end;
-					continue;
-				}
-			}
-		}
-		out.push_str(&source[cursor..imp_start + 7]);
-		cursor = imp_start + 7;
-	}
-	out.push_str(&source[cursor..]);
-
-	// Strip trailing `export{...};`
-	if let Some(exp_pos) = out.rfind("export{")
-		&& out[exp_pos..].contains('}')
+	let candidate = &after[..end + 3];
+	let stem = candidate.strip_prefix("./")?.strip_suffix(".js")?;
+	if !stem.is_empty()
+		&& stem
+			.bytes()
+			.all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 	{
-		out.truncate(exp_pos);
+		Some(candidate.to_string())
+	} else {
+		None
 	}
-	out
 }
 
 pub fn extract_site_key(base_url: &str, waf_pass: Option<&str>) -> Result<CachedSiteKey> {
@@ -455,22 +424,14 @@ pub fn extract_site_key(base_url: &str, waf_pass: Option<&str>) -> Result<Cached
 	let build = extract_build_id(&main_src).unwrap_or_else(|| "0".into());
 	let main_url = resolve_script_url(base_url, &main_src);
 	let main_js = fetch_text(&main_url, waf_pass)?;
-	let apicore_rel = find_apicore_import(&main_js)
-		.ok_or_else(|| error!("Could not find Comix apicore import"))?;
-	let apicore_url = resolve_script_url(&main_url, &apicore_rel);
-	let apicore_js = fetch_text(&apicore_url, waf_pass)?;
-	let rewritten = rewrite_apicore(&apicore_js);
+	let secure_rel = find_secure_import(&main_js)
+		.ok_or_else(|| error!("Could not find Comix secure import"))?;
+	let secure_url = resolve_script_url(&main_url, &secure_rel);
 
-	let ctx = JsContext::new();
-	let _ = ctx.eval(PRELUDE_JS);
-	// Browser-only initializers later in apicore may throw in JsContext after the key initializes.
-	let _ = ctx.eval(&rewritten);
-	let raw = ctx
-		.eval(FIND_KEY_JS)
-		.map_err(|_| error!("Could not read Comix site key from JsContext"))?;
+	let raw = web::eval_secure_key_module(base_url, &secure_url, FIND_KEY_JS)?;
 	let trimmed = raw.trim();
 	if trimmed.is_empty() {
-		bail!("Comix site key not found in apicore bundle");
+		bail!("Comix site key not found in secure bundle");
 	}
 	let mut parts = trimmed.split(',');
 	let kid = parts
@@ -539,22 +500,22 @@ mod tests {
 		);
 
 		let sig = key.sign("/manga", &params);
-		assert!(sig.starts_with("c75."));
-		let sig_part = sig.strip_prefix("c75.").unwrap();
+		assert!(sig.starts_with("c75~"));
+		let sig_part = sig.strip_prefix("c75~").unwrap();
 		assert_eq!(sig_part.len(), 16);
 
 		let plain = br#"{"status":"ok","items":[1,2,3]}"#;
+		let compressed = miniz_oxide::deflate::compress_to_vec(plain, 6);
 		let start: u16 = 1300;
 		let rot = (start as usize) % MASK_SIZE;
-		let mut raw = Vec::with_capacity(2 + plain.len());
+		let mut raw = Vec::with_capacity(2 + compressed.len());
 		raw.push((start >> 8) as u8);
 		raw.push((start & 0xFF) as u8);
-		for (i, &b) in plain.iter().enumerate() {
+		for (i, &b) in compressed.iter().enumerate() {
 			raw.push(b ^ material[64 + ((rot + i) % MASK_SIZE)]);
 		}
-		let encoded = encode_base64url_nopad(&raw);
 		assert_eq!(
-			key.decrypt(&encoded).unwrap(),
+			key.decrypt(&raw).unwrap(),
 			r#"{"status":"ok","items":[1,2,3]}"#
 		);
 
@@ -563,20 +524,21 @@ mod tests {
 			build: "tp8rcx".into(),
 		}
 		.serialize();
+		assert!(serialized.starts_with(CACHE_PREFIX));
 		let restored = CachedSiteKey::deserialize(&serialized).unwrap();
 		assert_eq!(restored.build, "tp8rcx");
 		assert_eq!(restored.key.id, "c75");
 		assert_eq!(restored.key.sign("/manga", &params), sig);
+		assert!(CachedSiteKey::deserialize("tp8rcx|c75|AAAA").is_none());
 	}
 
 	#[test]
-	fn rewrite_apicore_rewrites_midfile_import_and_strips_export() {
-		let src = r#"var x=1;import{n as Ko,r as Ks,t as KR}from"./chunk-abc.js";var Gj=hW;export{Gj as default};"#;
-		let out = rewrite_apicore(src);
-		assert!(!out.contains("import{"));
-		assert!(!out.contains("export{"));
-		assert!(out.contains("var x=1;"));
-		assert!(out.contains("const Ko=globalThis.__n,Ks=globalThis.__r,KR=globalThis.__t;"));
-		assert!(out.contains("var Gj=hW;"));
+	fn find_secure_import_extracts_module_path() {
+		let src = r#"import{n as Ko}from"./secure-tpnkou-DrJ9-IOD.js";var Gj=1;"#;
+		assert_eq!(
+			find_secure_import(src).as_deref(),
+			Some("./secure-tpnkou-DrJ9-IOD.js")
+		);
+		assert!(find_secure_import("import{x}from\"./other.js\"").is_none());
 	}
 }

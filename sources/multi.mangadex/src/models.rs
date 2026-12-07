@@ -132,9 +132,6 @@ pub enum DexStatus {
 	Ongoing,
 	Cancelled,
 	Hiatus,
-	// Upstream added these to their status logic
-	#[serde(rename = "completed")]
-	PublishingFinished,
 }
 
 #[derive(Default, Deserialize, Debug, Clone)]
@@ -333,7 +330,7 @@ impl DexManga<'_> {
 	pub fn status(&self) -> MangaStatus {
 		match self.attributes.status {
 			DexStatus::Ongoing => MangaStatus::Ongoing,
-			DexStatus::Completed | DexStatus::PublishingFinished => MangaStatus::Completed,
+			DexStatus::Completed => MangaStatus::Completed,
 			DexStatus::Hiatus => MangaStatus::Hiatus,
 			DexStatus::Cancelled => MangaStatus::Cancelled,
 		}
@@ -458,17 +455,21 @@ impl From<DexChapter<'_>> for Chapter {
 		let chapter_number = val.attributes.chapter.and_then(|v| v.parse::<f32>().ok());
 		let volume_number = val.attributes.volume.and_then(|v| v.parse::<f32>().ok());
 
-		// Upstream logic: if title is empty and it's a oneshot, use "Oneshot"
-		let mut title = val.attributes.title.clone().unwrap_or_default();
-		if title.is_empty() {
-			if (volume_number.is_none() || volume_number == Some(0.0)) && chapter_number.is_none() {
-				title = String::from("Oneshot");
-			}
-		}
+		// As per MangaDex upload guidelines, if the volume and chapter are both null or
+		// for serialized entries, the volume is 0 and chapter is null, it's a oneshot.
+		// They should have a title of "Oneshot" but some don't, so we'll add it if it's missing.
+		let title = if (volume_number.is_none() || volume_number == Some(0.0))
+			&& chapter_number.is_none()
+			&& val.attributes.title.as_ref().is_none_or(|t| t.is_empty())
+		{
+			Some(String::from("Oneshot"))
+		} else {
+			val.attributes.title.clone()
+		};
 
 		Chapter {
 			key: String::from(val.id),
-			title: Some(title),
+			title,
 			chapter_number,
 			volume_number,
 			date_uploaded: DateTime::parse_from_rfc3339(val.attributes.publish_at)

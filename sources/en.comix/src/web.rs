@@ -138,6 +138,14 @@ const WV_FETCH_BATCH_JS: &str = r#"(() => {
 	window.__comixError = null;
 	window.__comixWaf = false;
 	const urls = __URLS_JSON__;
+	const toBase64 = (buf) => {
+		const bytes = new Uint8Array(buf);
+		let bin = "";
+		for (let i = 0; i < bytes.length; i += 8192) {
+			bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+		}
+		return btoa(bin);
+	};
 	Promise.all(urls.map((u) =>
 		fetch(u, {
 			credentials: "include",
@@ -146,12 +154,15 @@ const WV_FETCH_BATCH_JS: &str = r#"(() => {
 				"X-Requested-With": "XMLHttpRequest",
 				"X-Rt": "0"
 			}
-		}).then(async (r) => ({
-			status: r.status,
-			enc: r.headers.get("x-enc") || "",
-			buildId: r.headers.get("x-build-id") || "",
-			body: await r.text()
-		}))
+		}).then(async (r) => {
+			const enc = r.headers.get("x-enc") || "";
+			const buildId = r.headers.get("x-build-id") || "";
+			if (enc === "3" && r.ok) {
+				const buf = await r.arrayBuffer();
+				return { status: r.status, enc, buildId, body: "", bodyBase64: toBase64(buf) };
+			}
+			return { status: r.status, enc, buildId, body: await r.text(), bodyBase64: "" };
+		})
 	)).then((items) => {
 		window.__comixResult = items;
 	}).catch((e) => {
@@ -170,6 +181,8 @@ struct WvFetchItem {
 	build_id: String,
 	#[serde(default)]
 	body: String,
+	#[serde(default)]
+	body_base64: String,
 }
 
 #[allow(dead_code)]
@@ -257,7 +270,7 @@ fn decode_signed_payload<T: DeserializeOwned>(
 	status: i32,
 	build_id: Option<&str>,
 	enc_header: Option<&str>,
-	raw_body: String,
+	raw_bytes: &[u8],
 ) -> PayloadOutcome<T> {
 	if (200..300).contains(&status) {
 		if let Some(bid) = build_id.map(str::trim).filter(|s| !s.is_empty())
@@ -265,17 +278,23 @@ fn decode_signed_payload<T: DeserializeOwned>(
 		{
 			settings::set_cached_site_key(None);
 		}
-		let payload = if enc_header == Some("2") {
+		let payload = if enc_header == Some("3") {
+			match cached.key.decrypt(raw_bytes) {
+				Ok(p) => p,
+				Err(e) => return PayloadOutcome::Fatal(format!("{e:?}")),
+			}
+		} else if enc_header == Some("2") {
+			let raw_body = String::from_utf8_lossy(raw_bytes);
 			let wrapper = match serde_json::from_str::<EncryptedBody>(&raw_body) {
 				Ok(w) => w,
 				Err(e) => return PayloadOutcome::Fatal(format!("Encrypted wrapper JSON error: {e}")),
 			};
-			match cached.key.decrypt(&wrapper.e) {
+			match cached.key.decrypt_v2(&wrapper.e) {
 				Ok(p) => p,
 				Err(e) => return PayloadOutcome::Fatal(format!("{e:?}")),
 			}
 		} else {
-			raw_body
+			String::from_utf8_lossy(raw_bytes).into_owned()
 		};
 		return match serde_json::from_str::<T>(&payload) {
 			Ok(parsed) => {
@@ -286,6 +305,7 @@ fn decode_signed_payload<T: DeserializeOwned>(
 		};
 	}
 
+	let raw_body = String::from_utf8_lossy(raw_bytes);
 	let refusal = serde_json::from_str::<ApiRefusal>(&raw_body).ok();
 	let err_str = refusal
 		.as_ref()
@@ -334,14 +354,14 @@ pub fn call_signed_api<T: DeserializeOwned>(
 		let status = resp.status_code();
 		let build_id = resp.get_header("x-build-id");
 		let enc_header = resp.get_header("x-enc");
-		let body = resp.get_string().unwrap_or_default();
+		let body_bytes = resp.get_data().unwrap_or_default();
 
 		match decode_signed_payload::<T>(
 			&cached,
 			status,
 			build_id.as_deref(),
 			enc_header.as_deref(),
-			body,
+			&body_bytes,
 		) {
 			PayloadOutcome::Ok(parsed) => return Ok(parsed),
 			PayloadOutcome::CaptchaRequired => return Err(ApiError::CaptchaRequired),
@@ -408,14 +428,14 @@ pub fn call_signed_api_batch<T: DeserializeOwned>(
 				let status = resp.status_code();
 				let build_id = resp.get_header("x-build-id");
 				let enc_header = resp.get_header("x-enc");
-				let body = resp.get_string().unwrap_or_default();
+				let body_bytes = resp.get_data().unwrap_or_default();
 
 				match decode_signed_payload::<T>(
 					&cached,
 					status,
 					build_id.as_deref(),
 					enc_header.as_deref(),
-					body,
+					&body_bytes,
 				) {
 					PayloadOutcome::Ok(val) => chunk_results.push(val),
 					other => {
@@ -529,6 +549,34 @@ fn open_lightweight_origin(base_url: &str) -> Result<WebView> {
 	open_page(&robots_url, false)
 }
 
+pub fn eval_secure_key_module(
+	base_url: &str,
+	secure_url: &str,
+	find_key_js: &str,
+) -> Result<String> {
+	let wv = open_lightweight_origin(base_url)?;
+	let url_json = serde_json::to_string(secure_url)
+		.map_err(|e| error!("Failed to encode Comix secure module URL: {e}"))?;
+	let inject_js = format!(
+		"(() => {{ const s = document.createElement('script'); s.type = 'module'; s.src = {url_json}; (document.head || document.documentElement).appendChild(s); return 'ok'; }})()"
+	);
+	wv.eval(&inject_js)
+		.map_err(|_| error!("Failed to inject Comix secure module script"))?;
+
+	const FAST_STEPS: i32 = 80;
+	let timer = JsContext::new();
+	for step in 0..(FAST_STEPS + 18) {
+		if let Ok(raw) = wv.eval(find_key_js) {
+			let trimmed = raw.trim();
+			if !trimmed.is_empty() {
+				return Ok(trimmed.to_string());
+			}
+		}
+		pause_poll(&timer, step, FAST_STEPS);
+	}
+	bail!("Timed out extracting Comix site key in WebView")
+}
+
 fn poll_webview_result<T: DeserializeOwned>(wv: &WebView, max_secs: i32) -> Result<Polled<T>> {
 	const FAST_STEPS: i32 = 120;
 	let timer = JsContext::new();
@@ -623,7 +671,19 @@ fn run_wv_signed_batch<T: DeserializeOwned>(
 		for item in items {
 			let bid = (!item.build_id.is_empty()).then_some(item.build_id.as_str());
 			let enc = (!item.enc.is_empty()).then_some(item.enc.as_str());
-			match decode_signed_payload::<T>(&cached, item.status, bid, enc, item.body) {
+			let outcome = if !item.body_base64.is_empty() {
+				match site_key::decode_base64(&item.body_base64) {
+					Some(bytes) => {
+						decode_signed_payload::<T>(&cached, item.status, bid, enc, &bytes)
+					}
+					None => PayloadOutcome::Fatal(
+						"Invalid base64 payload from Comix WebView API".into(),
+					),
+				}
+			} else {
+				decode_signed_payload::<T>(&cached, item.status, bid, enc, item.body.as_bytes())
+			};
+			match outcome {
 				PayloadOutcome::Ok(val) => out.push(val),
 				other => {
 					retry_reason = Some(other);

@@ -1026,37 +1026,87 @@ function applySurgicalEdits(crateDir, editsObj, backups) {
 			continue;
 		}
 
-		let text = fs.readFileSync(resolved.abs, "utf8");
+		const rawText = fs.readFileSync(resolved.abs, "utf8");
 		if (!backups.has(resolved.abs)) {
-			backups.set(resolved.abs, text);
+			backups.set(resolved.abs, rawText);
 		}
 
+		const eol = rawText.includes("\r\n") ? "\r\n" : "\n";
+		let text = rawText.replace(/\r\n/g, "\n");
 		let fileModified = false;
+
 		for (const item of editList) {
 			const target = item?.target;
 			const replacement = item?.replacement;
 			if (typeof target !== "string" || target.length === 0 || typeof replacement !== "string") {
-				editErrors.push(`Invalid edit entry on ${resolved.relPath}: requires non-empty string target and string replacement`);
-				continue;
-			}
-			const firstIdx = text.indexOf(target);
-			if (firstIdx === -1) {
-				editErrors.push(`Edit target not found in ${resolved.relPath}: ${JSON.stringify(target.slice(0, 120))}`);
-				continue;
-			}
-			if (text.indexOf(target, firstIdx + 1) !== -1) {
 				editErrors.push(
-					`Edit target matched multiple times in ${resolved.relPath}; include more surrounding context: ${JSON.stringify(target.slice(0, 120))}`
+					`Invalid edit entry on ${resolved.relPath}: requires non-empty string target and string replacement`
 				);
 				continue;
 			}
-			text = text.slice(0, firstIdx) + replacement + text.slice(firstIdx + target.length);
-			fileModified = true;
-			touched = true;
+			const normTarget = target.replace(/\r\n/g, "\n");
+			const normReplacement = replacement.replace(/\r\n/g, "\n");
+			const firstIdx = text.indexOf(normTarget);
+
+			if (firstIdx !== -1) {
+				if (text.indexOf(normTarget, firstIdx + 1) !== -1) {
+					editErrors.push(
+						`Edit target matched multiple times in ${resolved.relPath}; include more surrounding context or return full file under "files": ${JSON.stringify(target.slice(0, 120))}`
+					);
+					continue;
+				}
+				text =
+					text.slice(0, firstIdx) +
+					normReplacement +
+					text.slice(firstIdx + normTarget.length);
+				fileModified = true;
+				touched = true;
+				continue;
+			}
+
+			// Fallback: line-by-line trimmed match (tolerates tab/space indentation mismatch)
+			const fileLines = text.split("\n");
+			const targetLines = normTarget.split("\n");
+			if (
+				targetLines.length > 0 &&
+				targetLines.some((l) => l.trim().length > 0) &&
+				fileLines.length >= targetLines.length
+			) {
+				const matches = [];
+				for (let i = 0; i <= fileLines.length - targetLines.length; i++) {
+					let allMatch = true;
+					for (let k = 0; k < targetLines.length; k++) {
+						if (fileLines[i + k].trim() !== targetLines[k].trim()) {
+							allMatch = false;
+							break;
+						}
+					}
+					if (allMatch) matches.push(i);
+				}
+				if (matches.length === 1) {
+					const replLines = normReplacement.split("\n");
+					fileLines.splice(matches[0], targetLines.length, ...replLines);
+					text = fileLines.join("\n");
+					fileModified = true;
+					touched = true;
+					continue;
+				}
+				if (matches.length > 1) {
+					editErrors.push(
+						`Edit target matched multiple times in ${resolved.relPath}; include more surrounding context or return full file under "files": ${JSON.stringify(target.slice(0, 120))}`
+					);
+					continue;
+				}
+			}
+
+			editErrors.push(
+				`Edit target not found in ${resolved.relPath}; verify exact text or return full file under "files": ${JSON.stringify(target.slice(0, 120))}`
+			);
 		}
 
 		if (fileModified) {
-			fs.writeFileSync(resolved.abs, text, "utf8");
+			const out = eol === "\r\n" ? text.replace(/\n/g, "\r\n") : text;
+			fs.writeFileSync(resolved.abs, out, "utf8");
 		}
 	}
 
@@ -1184,6 +1234,7 @@ Settings, Filters & Porting policy:
 - Allowed res/filters.json item types: text, sort, check, select, multi-select, note, genre, group, range (keep options and ids arrays equal length).
 - Selector safety: when porting CSS selectors (such as \`script[src*='/dist/main-']\`) into Rust substring searches, always verify exact tag/extension (e.g. \`.js\` vs \`.css\`) so another asset cannot shadow the target; never assume a fallback will hide a broken primary path.
 - Preserve existing working crate features (mirror switcher, settings, custom descramblers, WebView fallback) while integrating upstream API endpoints, request signing, decryption, headers, filters, and fallback hosts.
+- NEVER invent, guess, or rename API endpoints, query parameters, or serde JSON field names that are NOT explicitly changed in the upstream diff (for example, never alter \`/top-titles\` or \`latestChapter\` unless the upstream diff literally changes that exact endpoint/field). If the upstream diff only refactors Kotlin/Android boilerplate (\`Core\` source models, \`SManga.Status\` / \`SChapter\` property renames, \`OkHttp Request.Builder\`, \`Vendor extensions-lib\`, \`Qualify references\`), return \`{ "needsUpdate": false, ... }\`!
 - Do NOT skip meaningful upstream improvements or API rewrites just because a WebView fallback already exists.
 - Return \`{ "needsUpdate": false, "summary": "brief reason", "files": {} }\` ONLY if the upstream changes are strictly Android UI/Gradle boilerplate or already fully implemented with equivalent functionality in the current crate.
 - Otherwise return ONLY valid JSON with:
@@ -1350,6 +1401,10 @@ Settings, Filters & Porting policy:
 			);
 
 			if (attempt + 1 < MAX_COMPILE_ATTEMPTS) {
+				const editHint =
+					editErrors.length > 0
+						? ' For any file where an edit target was not found or matched multiple times, return the COMPLETE updated file content under "files" instead of "edits".'
+						: "";
 				contents.push({ role: "model", parts: [{ text: res.rawText }] });
 				contents.push({
 					role: "user",
@@ -1357,7 +1412,7 @@ Settings, Filters & Porting policy:
 						{
 							text:
 								`Your previous output failed verification/compilation:\n\`\`\`\n${errorText}\n\`\`\`\n` +
-								`Fix ALL errors above and return ONLY valid JSON in the format \`{ "needsUpdate": true, "summary": "...", "edits": { "src/...": [{ "target": "...", "replacement": "..." }] }, "files": {} }\` containing ONLY the fixes.`,
+								`Fix ALL errors above and return ONLY valid JSON in the format \`{ "needsUpdate": true, "summary": "...", "edits": { "src/...": [{ "target": "...", "replacement": "..." }] }, "files": {} }\` containing ONLY the fixes.${editHint}`,
 						},
 					],
 				});
@@ -1660,7 +1715,7 @@ async function main() {
 
 		const holdCommit =
 			!aiResult.applied &&
-			/^(gemini-|empty-gemini-response|invalid-gemini-json|compile-check-failed)/.test(
+			/^(gemini-|empty-gemini-response|invalid-gemini-json|compile-check-failed|no-applicable-files)/.test(
 				aiResult.reason || ""
 			);
 
