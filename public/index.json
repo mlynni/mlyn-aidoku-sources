@@ -17,9 +17,9 @@
 		{
 			"id": "en.comix",
 			"name": "Comix",
-			"version": 40,
-			"iconURL": "icons/en.comix-v40.png",
-			"downloadURL": "sources/en.comix-v40.aix",
+			"version": 41,
+			"iconURL": "icons/en.comix-v41.png",
+			"downloadURL": "sources/en.comix-v41.aix",
 			"languages": [
 				"en"
 			],
@@ -216,9 +216,9 @@
 		{
 			"id": "multi.mangaball",
 			"name": "Mangaball",
-			"version": 18,
-			"iconURL": "icons/multi.mangaball-v18.png",
-			"downloadURL": "sources/multi.mangaball-v18.aix",
+			"version": 19,
+			"iconURL": "icons/multi.mangaball-v19.png",
+			"downloadURL": "sources/multi.mangaball-v19.aix",
 			"languages": [
 				"en",
 				"ar",
@@ -262,9 +262,9 @@
 		{
 			"id": "multi.mangadex",
 			"name": "MangaDex",
-			"version": 18,
-			"iconURL": "icons/multi.mangadex-v18.png",
-			"downloadURL": "sources/multi.mangadex-v18.aix",
+			"version": 19,
+			"iconURL": "icons/multi.mangadex-v19.png",
+			"downloadURL": "sources/multi.mangadex-v19.aix",
 			"languages": [
 				"en",
 				"sq",
@@ -383,9 +383,9 @@
 		{
 			"id": "multi.mangafire",
 			"name": "MangaFire",
-			"version": 10,
-			"iconURL": "icons/multi.mangafire-v10.png",
-			"downloadURL": "sources/multi.mangafire-v10.aix",
+			"version": 11,
+			"iconURL": "icons/multi.mangafire-v11.png",
+			"downloadURL": "sources/multi.mangafire-v11.aix",
 			"languages": [
 				"en",
 				"es",
