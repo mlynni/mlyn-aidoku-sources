@@ -1,7 +1,7 @@
 # Mihon Source Reference: MangaDex
 
 - **Mihon Path:** `src/all/mangadex`
-- **Mihon Version Code:** `6`
+- **Mihon Version Code:** `7`
 - **Aidoku Suggested ID:** `multi.mangadex`
 - **Base URL:** https://mangadex.org
 - **Languages (61):** af, ar, az, be, bg, bn, ca, cs, cv, da, de, el, en, eo, es, es-419, et, eu, fa, fi, fil, fr, ga, he, hi, hr, hu, id, it, ja, jv, ka, kk, ko, la, lt, mn, ms, my, ne, nl, no, pl, pt, pt-BR, ro, ru, sk, sq, sr, sv, ta, te, th, tr, uk, ur, uz, vi, zh-Hans, zh-Hant
