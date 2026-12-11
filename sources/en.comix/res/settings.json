@@ -7,10 +7,23 @@
 				"type": "select",
 				"key": "mirror",
 				"title": "Mirror",
-				"values": ["https://comix.to", "https://comix.ws"],
-				"titles": ["comix.to", "comix.ws"],
+				"values": [
+					"https://comix.to",
+					"https://comix.ws",
+					"https://comix.li",
+					"https://comix.st"
+				],
+				"titles": [
+					"comix.to",
+					"comix.ws",
+					"comix.li",
+					"comix.st"
+				],
 				"default": "https://comix.to",
-				"refreshes": ["content", "listings"]
+				"refreshes": [
+					"content",
+					"listings"
+				]
 			},
 			{
 				"type": "login",
@@ -19,7 +32,10 @@
 				"key": "verify",
 				"title": "Verify comix.to",
 				"logoutTitle": "comix.to: verified ✓ (tap to reset)",
-				"refreshes": ["content", "listings"]
+				"refreshes": [
+					"content",
+					"listings"
+				]
 			},
 			{
 				"type": "login",
@@ -28,7 +44,10 @@
 				"key": "verifyWs",
 				"title": "Verify comix.ws",
 				"logoutTitle": "comix.ws: verified ✓ (tap to reset)",
-				"refreshes": ["content", "listings"]
+				"refreshes": [
+					"content",
+					"listings"
+				]
 			}
 		],
 		"footer": "Pick the mirror you want to use. Comix passes its security check on its own most of the time, and the entry for the active mirror turns into \"verified ✓\" once pages load. Only open Verify if Comix asks for a check."
@@ -41,16 +60,32 @@
 				"type": "select",
 				"key": "thumbnailQuality",
 				"title": "Thumbnail Quality",
-				"values": ["small", "medium", "large"],
-				"titles": ["Small", "Medium", "Large"],
+				"values": [
+					"small",
+					"medium",
+					"large"
+				],
+				"titles": [
+					"Small",
+					"Medium",
+					"Large"
+				],
 				"default": "large",
-				"refreshes": ["content"]
+				"refreshes": [
+					"content"
+				]
 			},
 			{
 				"type": "select",
 				"key": "contentRating",
 				"title": "Content Rating",
-				"values": ["", "safe", "suggestive", "erotica", "pornographic"],
+				"values": [
+					"",
+					"safe",
+					"suggestive",
+					"erotica",
+					"pornographic"
+				],
 				"titles": [
 					"Show all",
 					"Safe only",
@@ -59,7 +94,9 @@
 					"Up to Pornographic"
 				],
 				"default": "suggestive",
-				"refreshes": ["content"]
+				"refreshes": [
+					"content"
+				]
 			}
 		]
 	},
@@ -72,7 +109,9 @@
 				"key": "dedupedChapter",
 				"title": "Deduplicate Chapters",
 				"default": false,
-				"refreshes": ["content"]
+				"refreshes": [
+					"content"
+				]
 			},
 			{
 				"type": "text",
@@ -80,7 +119,9 @@
 				"title": "Scanlator Blacklist",
 				"placeholder": "Group names or IDs (e.g. Violet Scans, 307)",
 				"default": "",
-				"refreshes": ["content"]
+				"refreshes": [
+					"content"
+				]
 			}
 		],
 		"footer": "Official chapters are preferred when deduplicating, followed by highest-voted or newest upload."
@@ -94,7 +135,9 @@
 				"key": "showScore",
 				"title": "Show Score in Description",
 				"default": true,
-				"refreshes": ["content"]
+				"refreshes": [
+					"content"
+				]
 			},
 			{
 				"type": "switch",
@@ -102,21 +145,27 @@
 				"title": "Show Extra Info in Description",
 				"subtitle": "Year, rank, followers, and tracker links",
 				"default": true,
-				"refreshes": ["content"]
+				"refreshes": [
+					"content"
+				]
 			},
 			{
 				"type": "switch",
 				"key": "altNamesInDesc",
 				"title": "Show Alternative Names in Description",
 				"default": false,
-				"refreshes": ["content"]
+				"refreshes": [
+					"content"
+				]
 			},
 			{
 				"type": "switch",
 				"key": "showTagsInGenres",
 				"title": "Show Tags in Genre Chips",
 				"default": false,
-				"refreshes": ["content"]
+				"refreshes": [
+					"content"
+				]
 			}
 		]
 	},
@@ -136,19 +185,53 @@
 								"type": "multi-select",
 								"key": "defaultTypes",
 								"title": "Default Types",
-								"titles": ["Manga", "Manhwa", "Manhua", "Other"],
-								"values": ["manga", "manhwa", "manhua", "other"],
-								"default": ["manga", "manhwa", "manhua", "other"],
-								"refreshes": ["content"]
+								"titles": [
+									"Manga",
+									"Manhwa",
+									"Manhua",
+									"Other"
+								],
+								"values": [
+									"manga",
+									"manhwa",
+									"manhua",
+									"other"
+								],
+								"default": [
+									"manga",
+									"manhwa",
+									"manhua",
+									"other"
+								],
+								"refreshes": [
+									"content"
+								]
 							},
 							{
 								"type": "multi-select",
 								"key": "defaultDemographics",
 								"title": "Default Demographics",
-								"titles": ["Josei", "Seinen", "Shoujo", "Shounen"],
-								"values": ["3", "4", "1", "2"],
-								"default": ["3", "4", "1", "2"],
-								"refreshes": ["content"]
+								"titles": [
+									"Josei",
+									"Seinen",
+									"Shoujo",
+									"Shounen"
+								],
+								"values": [
+									"3",
+									"4",
+									"1",
+									"2"
+								],
+								"default": [
+									"3",
+									"4",
+									"1",
+									"2"
+								],
+								"refreshes": [
+									"content"
+								]
 							},
 							{
 								"type": "multi-select",
@@ -221,7 +304,9 @@
 									"30"
 								],
 								"default": [],
-								"refreshes": ["content"]
+								"refreshes": [
+									"content"
+								]
 							}
 						]
 					}
@@ -235,7 +320,9 @@
 				"confirmText": "Reset content rating, default types, demographics, and blocked genres back to defaults?",
 				"destructive": true,
 				"notification": "resetFilters",
-				"refreshes": ["content"]
+				"refreshes": [
+					"content"
+				]
 			}
 		],
 		"footer": "Default filters apply to Home, Listings, and Browse unless overridden in Search Filters."

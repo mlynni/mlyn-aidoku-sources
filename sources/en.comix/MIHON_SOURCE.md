@@ -1,9 +1,9 @@
 # Mihon Source Reference: Comix
 
 - **Mihon Path:** `src/en/comix`
-- **Mihon Version Code:** `69`
+- **Mihon Version Code:** `70`
 - **Aidoku Suggested ID:** `en.comix`
-- **Base URL:** https://comix.to
+- **Base URL:** https://comix.li
 - **Languages (1):** en
 - **Content Rating:** Contains NSFW / Mixed (1)
 - **Architecture:** Custom (Filter.CheckBox, Filter.TriState, KeiSource)
@@ -19,11 +19,13 @@
 ## Endpoints & URLs
 - `$baseUrl/${chapter.url}`
 - `$baseUrl/api/v1`
-- `$baseUrl/title${manga.url}`
+- `$baseUrl/title$mangaUrl`
 - `/api/v1`
+- `https://mycomix.info/`
 
 ## CSS Selectors
 - `script[src*='/dist/main-']`
+- `section[aria-labelledby=domains-title] a[href^=https://]`
 
 ## Filter Classes
 - `ArtistFilter`

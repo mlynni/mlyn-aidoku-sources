@@ -207,9 +207,17 @@ pub fn load_or_extract_site_key(
 	base_url: &str,
 	force_refresh: bool,
 ) -> core::result::Result<CachedSiteKey, ApiError> {
+	let current_host = base_url
+		.strip_prefix("https://")
+		.or_else(|| base_url.strip_prefix("http://"))
+		.unwrap_or(base_url)
+		.split(['/', ':', '?', '#'])
+		.next()
+		.unwrap_or("");
 	if !force_refresh
 		&& let Some(raw) = settings::cached_site_key()
 		&& let Some(cached) = CachedSiteKey::deserialize(&raw)
+		&& (cached.host.is_empty() || cached.host == current_host)
 	{
 		return Ok(cached);
 	}

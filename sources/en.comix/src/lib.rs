@@ -1013,10 +1013,14 @@ impl NotificationHandler for Comix {
 impl DeepLinkHandler for Comix {
 	fn handle_deep_link(&self, url: String) -> Result<Option<DeepLinkResult>> {
 		let path = [
-			"https://comix.to/",
-			"https://www.comix.to/",
+			"https://comix.li/",
+			"https://www.comix.li/",
 			"https://comix.ws/",
 			"https://www.comix.ws/",
+			"https://comix.st/",
+			"https://www.comix.st/",
+			"https://comix.to/",
+			"https://www.comix.to/",
 		]
 		.iter()
 		.find_map(|prefix| url.strip_prefix(prefix));

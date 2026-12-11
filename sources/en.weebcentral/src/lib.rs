@@ -231,23 +231,23 @@ impl Source for WeebCentral {
 			manga.chapters = html.select("div[x-data]").map(|elements| {
 				let elements_vec: Vec<Element> = elements.collect();
 				let total = elements_vec.len();
+				let titles: Vec<Option<String>> = elements_vec
+					.iter()
+					.map(|el| el.select_first("span.flex > span").and_then(|e| e.text()))
+					.collect();
+				let use_indexing = titles
+					.iter()
+					.any(|t| t.as_deref().is_some_and(helper::has_season_prefix));
 				elements_vec
 					.into_iter()
+					.zip(titles)
 					.enumerate()
-					.filter_map(|(idx, element)| {
+					.filter_map(|(idx, (element, title))| {
 						let url = element
 							.select_first("a")
 							.and_then(|el| el.attr("abs:href"))?;
 
 						let key = url.strip_prefix(BASE_URL)?.into();
-
-						let title = element
-							.select_first("span.flex > span")
-							.and_then(|el| el.text());
-
-						let use_indexing = title
-							.as_deref()
-							.is_some_and(helper::has_season_prefix);
 
 						let mut chapter_number = if use_indexing {
 							Some((total - idx) as f32)

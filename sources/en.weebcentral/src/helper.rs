@@ -60,8 +60,11 @@ pub fn source_img(el: &Element) -> Option<String> {
 pub fn has_season_prefix(title: &str) -> bool {
 	let lower = title.to_ascii_lowercase();
 	let bytes = lower.as_bytes();
+	let is_word_boundary = |idx: usize| -> bool {
+		idx == 0 || !bytes[idx - 1].is_ascii_alphanumeric()
+	};
 	for (idx, _) in lower.match_indices("season") {
-		if idx == 0 || !bytes[idx - 1].is_ascii_alphanumeric() {
+		if is_word_boundary(idx) {
 			let rest = lower[idx + 6..].trim_start();
 			if rest.as_bytes().first().is_some_and(|b| b.is_ascii_digit()) {
 				return true;
@@ -69,7 +72,7 @@ pub fn has_season_prefix(title: &str) -> bool {
 		}
 	}
 	for (idx, _) in lower.match_indices('s') {
-		if idx == 0 || !bytes[idx - 1].is_ascii_alphanumeric() {
+		if is_word_boundary(idx) {
 			let rest = lower[idx + 1..].trim_start();
 			if rest.as_bytes().first().is_some_and(|b| b.is_ascii_digit()) {
 				return true;

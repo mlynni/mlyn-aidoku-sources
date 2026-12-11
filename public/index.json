@@ -17,14 +17,14 @@
 		{
 			"id": "en.comix",
 			"name": "Comix",
-			"version": 41,
-			"iconURL": "icons/en.comix-v41.png",
-			"downloadURL": "sources/en.comix-v41.aix",
+			"version": 42,
+			"iconURL": "icons/en.comix-v42.png",
+			"downloadURL": "sources/en.comix-v42.aix",
 			"languages": [
 				"en"
 			],
 			"contentRating": 1,
-			"baseURL": "https://comix.to",
+			"baseURL": "https://comix.li",
 			"minAppVersion": "0.8.4"
 		},
 		{
@@ -176,9 +176,9 @@
 		{
 			"id": "en.weebcentral",
 			"name": "Weeb Central",
-			"version": 9,
-			"iconURL": "icons/en.weebcentral-v9.png",
-			"downloadURL": "sources/en.weebcentral-v9.aix",
+			"version": 10,
+			"iconURL": "icons/en.weebcentral-v10.png",
+			"downloadURL": "sources/en.weebcentral-v10.aix",
 			"languages": [
 				"en"
 			],

@@ -28,19 +28,19 @@
 			"name": "Comix",
 			"mihonPath": "src/en/comix",
 			"aidokuPath": "sources/en.comix",
-			"version": 41,
+			"version": 42,
 			"languages": [
 				"en"
 			],
 			"contentRating": 1,
-			"baseURL": "https://comix.to",
+			"baseURL": "https://comix.li",
 			"minAppVersion": "0.8.4",
-			"packageFile": "en.comix-v41.aix",
-			"iconFile": "en.comix-v41.png",
+			"packageFile": "en.comix-v42.aix",
+			"iconFile": "en.comix-v42.png",
 			"status": "ready",
 			"autoSync": true,
 			"customRust": true,
-			"lastMihonCommit": "3a59f85357ad901be3c1ff16bba5c0196a836051",
+			"lastMihonCommit": "e98db92ad1e538fa2f85adcbcd8fd1b22e8be62c",
 			"lastAidokuCommit": "bef3b479995b5b08b4759fdc1acca4d2c679014a"
 		},
 		{
@@ -145,17 +145,17 @@
 			"name": "Weeb Central",
 			"mihonPath": "src/en/weebcentral",
 			"aidokuPath": "sources/en.weebcentral",
-			"version": 9,
+			"version": 10,
 			"languages": [
 				"en"
 			],
 			"contentRating": 1,
 			"baseURL": "https://weebcentral.com",
 			"minAppVersion": "0.7.1",
-			"packageFile": "en.weebcentral-v9.aix",
-			"iconFile": "en.weebcentral-v9.png",
+			"packageFile": "en.weebcentral-v10.aix",
+			"iconFile": "en.weebcentral-v10.png",
 			"status": "ready",
-			"lastMihonCommit": "e7fb3fa201922b0d30394a409bd698492ba80926",
+			"lastMihonCommit": "468d347a999b727d67dbec2b3db03d7dcbac0ff1",
 			"lastAidokuCommit": "4f8922e1c939285ce6687e4af225d22d0deec093",
 			"autoSync": true
 		},

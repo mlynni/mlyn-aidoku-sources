@@ -1,7 +1,7 @@
 # Mihon Source Reference: Weeb Central
 
 - **Mihon Path:** `src/en/weebcentral`
-- **Mihon Version Code:** `27`
+- **Mihon Version Code:** `28`
 - **Aidoku Suggested ID:** `en.weebcentral`
 - **Base URL:** https://weebcentral.com
 - **Languages (1):** en

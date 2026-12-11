@@ -10,7 +10,7 @@ pub const USER_AGENT: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac O
 const MASK_SIZE: usize = 1024;
 const MATERIAL_SIZE: usize = 64 + MASK_SIZE;
 const SIGNED_PREFIX: &str = "z|";
-const CACHE_PREFIX: &str = "v3|";
+const CACHE_PREFIX: &str = "v4|";
 
 const FIND_KEY_JS: &str = r#"
 (() => {
@@ -56,6 +56,7 @@ pub struct SiteKey {
 pub struct CachedSiteKey {
 	pub key: SiteKey,
 	pub build: String,
+	pub host: String,
 }
 
 impl SiteKey {
@@ -130,8 +131,9 @@ impl SiteKey {
 impl CachedSiteKey {
 	pub fn serialize(&self) -> String {
 		format!(
-			"{CACHE_PREFIX}{}|{}|{}",
+			"{CACHE_PREFIX}{}|{}|{}|{}",
 			self.build,
+			self.host,
 			self.key.id,
 			encode_base64url_nopad(&self.key.raw_material)
 		)
@@ -139,11 +141,12 @@ impl CachedSiteKey {
 
 	pub fn deserialize(raw: &str) -> Option<Self> {
 		let rest = raw.strip_prefix(CACHE_PREFIX)?;
-		let mut parts = rest.splitn(3, '|');
+		let mut parts = rest.splitn(4, '|');
 		let build = parts.next()?.trim();
+		let host = parts.next()?.trim();
 		let id = parts.next()?.trim();
 		let b64 = parts.next()?.trim();
-		if build.is_empty() || id.is_empty() || b64.is_empty() {
+		if build.is_empty() || host.is_empty() || id.is_empty() || b64.is_empty() {
 			return None;
 		}
 		let material = decode_base64(b64)?;
@@ -151,6 +154,7 @@ impl CachedSiteKey {
 		Some(Self {
 			key,
 			build: build.to_string(),
+			host: host.to_string(),
 		})
 	}
 }
@@ -448,8 +452,16 @@ pub fn extract_site_key(base_url: &str, waf_pass: Option<&str>) -> Result<Cached
 			.map_err(|_| error!("Invalid byte in Comix site key material"))?;
 		material.push(val as u8);
 	}
+	let host = base_url
+		.strip_prefix("https://")
+		.or_else(|| base_url.strip_prefix("http://"))
+		.unwrap_or(base_url)
+		.split(['/', ':', '?', '#'])
+		.next()
+		.unwrap_or("")
+		.to_string();
 	let key = SiteKey::of(kid, &material)?;
-	let cached = CachedSiteKey { key, build };
+	let cached = CachedSiteKey { key, build, host };
 	settings::set_cached_site_key(Some(&cached.serialize()));
 	Ok(cached)
 }
@@ -522,14 +534,16 @@ mod tests {
 		let serialized = CachedSiteKey {
 			key: key.clone(),
 			build: "tp8rcx".into(),
+			host: "comix.li".into(),
 		}
 		.serialize();
 		assert!(serialized.starts_with(CACHE_PREFIX));
 		let restored = CachedSiteKey::deserialize(&serialized).unwrap();
 		assert_eq!(restored.build, "tp8rcx");
+		assert_eq!(restored.host, "comix.li");
 		assert_eq!(restored.key.id, "c75");
 		assert_eq!(restored.key.sign("/manga", &params), sig);
-		assert!(CachedSiteKey::deserialize("tp8rcx|c75|AAAA").is_none());
+		assert!(CachedSiteKey::deserialize("tp8rcx|comix.li|c75|AAAA").is_none());
 	}
 
 	#[test]
