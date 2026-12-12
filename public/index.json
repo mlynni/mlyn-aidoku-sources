@@ -163,15 +163,15 @@
 		{
 			"id": "en.toonily",
 			"name": "Toonily",
-			"version": 10,
-			"iconURL": "icons/en.toonily-v10.png",
-			"downloadURL": "sources/en.toonily-v10.aix",
+			"version": 11,
+			"iconURL": "icons/en.toonily-v11.png",
+			"downloadURL": "sources/en.toonily-v11.aix",
 			"languages": [
 				"en"
 			],
 			"contentRating": 2,
 			"baseURL": "https://toonily.com",
-			"minAppVersion": "0.7.1"
+			"minAppVersion": "0.8.3"
 		},
 		{
 			"id": "en.weebcentral",
@@ -189,9 +189,9 @@
 		{
 			"id": "multi.kagane",
 			"name": "Kagane",
-			"version": 26,
-			"iconURL": "icons/multi.kagane-v26.png",
-			"downloadURL": "sources/multi.kagane-v26.aix",
+			"version": 27,
+			"iconURL": "icons/multi.kagane-v27.png",
+			"downloadURL": "sources/multi.kagane-v27.aix",
 			"languages": [
 				"en",
 				"es",
@@ -402,9 +402,9 @@
 		{
 			"id": "multi.mangaplus",
 			"name": "MANGA Plus",
-			"version": 6,
-			"iconURL": "icons/multi.mangaplus-v6.png",
-			"downloadURL": "sources/multi.mangaplus-v6.aix",
+			"version": 7,
+			"iconURL": "icons/multi.mangaplus-v7.png",
+			"downloadURL": "sources/multi.mangaplus-v7.aix",
 			"languages": [
 				"en",
 				"es",
