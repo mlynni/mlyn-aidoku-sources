@@ -26,20 +26,20 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 |---|---|---:|---|---:|---|---|
 | Atsumaru | `en.atsumaru` | `v14` | `en` | `0.7.1` | https://atsu.moe | Пряме JSON API |
 | Comix | `en.comix` | `v43` | `en` | `0.8.4` | https://comix.li | Швидкий підписаний API (`SiteKey`/`SecureKey`, `x-enc` v3 binary deflate), автооновлення домену через `mycomix.info` + легкий WebView (`/robots.txt`) фолбек |
-| Kagane | `multi.kagane` | `v26` | 15 мов | `0.7.1` | https://kagane.moe | Манхва та манґа |
-| MANGA Plus | `multi.mangaplus` | `v6` | 9 мов | `0.7.2` | https://mangaplus.shueisha.co.jp | Офіційні релізи Shueisha |
-| Mangaball | `multi.mangaball` | `v19` | 34 мови (incl. `uk`) | `0.7.1` | https://mangaball.com | Мульти-CDN фолбек постерів і `.512.jpg` |
+| Kagane | `multi.kagane` | `v27` | 15 мов | `0.7.1` | https://kagane.moe | Манхва та манґа, Data Saver і фікс рідера |
+| MANGA Plus | `multi.mangaplus` | `v7` | 9 мов | `0.7.2` | https://mangaplus.shueisha.co.jp | Офіційні релізи Shueisha, журнали та статус за розкладом |
+| Mangaball | `multi.mangaball` | `v19` | 34 мови (incl. `uk`) | `0.7.1` | https://mangaball.net | Мульти-CDN фолбек постерів і `.512.jpg` |
 | MangaBat | `en.mangabat` | `v9` | `en` | `0.7.1` | https://www.mangabats.com | Шаблон `mangabox` |
 | MangaDex | `multi.mangadex` | `v19` | 54 мови (incl. `uk`, `en`) | `0.7.1` | https://mangadex.org | Публічне API |
-| MangaDotNet | `en.mangadot` | `v22` | 43 мови (incl. `uk`) | `0.8.3` | https://mangadot.net | Групування глав під одну команду |
-| Mangadotnet | `multi.mangadotnet` | `v13` | 43 мови (incl. `uk`) | `0.9.0` | https://mangadot.net | Варіант під Aidoku 0.9.0+ |
+| MangaDotNet | `en.mangadot` | `v22` | 43 мови (incl. `uk`) | `0.8.3` | https://mangadot.to | Групування глав під одну команду |
+| Mangadotnet | `multi.mangadotnet` | `v13` | 43 мови (incl. `uk`) | `0.9.0` | https://mangadot.to | Варіант під Aidoku 0.9.0+ |
 | MangaFire | `multi.mangafire` | `v11` | 7 мов | `0.7.1` | https://mangafire.to | Мультимовний каталог |
 | Mangago | `en.mangago` | `v5` | `en` | `0.7.1` | https://www.mangago.me | 18+ / NSFW |
 | MangaKakalot | `en.mangakakalot` | `v6` | `en` | `0.7.1` | https://www.mangakakalot.gg | Шаблон `mangabox` |
 | MangaNato | `en.manganato` | `v8` | `en` | `0.7.1` | https://www.manganato.gg | Шаблон `mangabox` |
 | MangaNelo | `en.manganelo` | `v4` | `en` | `0.7.1` | https://www.nelomanga.net | Шаблон `mangabox` |
 | MangaPill | `en.mangapill` | `v4` | `en` | `0.7.1` | https://mangapill.com | Порт на Rust із Mihon Kotlin |
-| Toonily | `en.toonily` | `v10` | `en` | `0.7.1` | https://toonily.com | Шаблон `madara` (18+) |
+| Toonily | `en.toonily` | `v11` | `en` | `0.8.3` | https://toonily.com | Оновлений шаблон `madara` (18+) |
 | Weeb Central | `en.weebcentral` | `v10` | `en` | `0.7.1` | https://weebcentral.com | Пошук і фільтри |
 
 > **Примітка для Comix:** активні дзеркала — `https://comix.li`, `https://comix.st` та `https://comix.ws` (старий `comix.to` автоматично мігрує на `comix.li`, а новий домен підтягується з `https://mycomix.info`). Перемкнути дзеркало або оновити список з хабу можна у **Comix → Settings → Connection**; пункт **Verify** потрібен лише якщо сайт сам запросив перевірку.

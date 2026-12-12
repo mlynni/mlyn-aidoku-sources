@@ -164,7 +164,7 @@
 			"name": "Kagane",
 			"mihonPath": "src/all/kagane",
 			"aidokuPath": "sources/multi.kagane",
-			"version": 26,
+			"version": 27,
 			"languages": [
 				"en",
 				"es",
@@ -185,11 +185,11 @@
 			"contentRating": 1,
 			"baseURL": "https://kagane.moe",
 			"minAppVersion": "0.7.1",
-			"packageFile": "multi.kagane-v26.aix",
-			"iconFile": "multi.kagane-v26.png",
+			"packageFile": "multi.kagane-v27.aix",
+			"iconFile": "multi.kagane-v27.png",
 			"status": "ready",
-			"lastMihonCommit": "936e23d3d0c02dbeff65ee885a0f351efad97566",
-			"lastAidokuCommit": "54d287d5af7697d4b053d5aeee24283a32b1945b",
+			"lastMihonCommit": "3a59f85357ad901be3c1ff16bba5c0196a836051",
+			"lastAidokuCommit": "3d303f4834adcf4a936688fa49285f3f5b293436",
 			"autoSync": false
 		},
 		{
@@ -197,7 +197,7 @@
 			"name": "MANGA Plus",
 			"mihonPath": "src/all/mangaplus",
 			"aidokuPath": "sources/multi.mangaplus",
-			"version": 6,
+			"version": 7,
 			"languages": [
 				"en",
 				"es",
@@ -212,10 +212,10 @@
 			"contentRating": 0,
 			"baseURL": "https://mangaplus.shueisha.co.jp",
 			"minAppVersion": "0.7.2",
-			"packageFile": "multi.mangaplus-v6.aix",
-			"iconFile": "multi.mangaplus-v6.png",
+			"packageFile": "multi.mangaplus-v7.aix",
+			"iconFile": "multi.mangaplus-v7.png",
 			"status": "ready",
-			"lastMihonCommit": "fc7a827769f612dfa6dccb51e819f5b4eecaeab5",
+			"lastMihonCommit": "402e7d930f1cbc30c883ed23f151fe7af2ed906a",
 			"lastAidokuCommit": "4f8922e1c939285ce6687e4af225d22d0deec093",
 			"autoSync": false
 		},
@@ -268,7 +268,7 @@
 			"iconFile": "multi.mangaball-v19.png",
 			"status": "ready",
 			"lastMihonCommit": "3a59f85357ad901be3c1ff16bba5c0196a836051",
-			"lastAidokuCommit": "a607bebe5a5249a3127ebace31b7bdf865f65efa",
+			"lastAidokuCommit": "36bc758b920a85683cf5c1e602a1207c6986db81",
 			"autoSync": true,
 			"customRust": true
 		},
@@ -504,7 +504,7 @@
 			"packageFile": "en.mangapill-v4.aix",
 			"iconFile": "en.mangapill-v4.png",
 			"status": "ready",
-			"lastMihonCommit": "fc7a827769f612dfa6dccb51e819f5b4eecaeab5",
+			"lastMihonCommit": "0a4572b5c34f355d9c78ceceb8770b84e5cdde49",
 			"lastAidokuCommit": null,
 			"autoSync": false
 		},
@@ -513,18 +513,18 @@
 			"name": "Toonily",
 			"mihonPath": "src/en/toonily",
 			"aidokuPath": "sources/en.toonily",
-			"version": 10,
+			"version": 11,
 			"languages": [
 				"en"
 			],
 			"contentRating": 2,
 			"baseURL": "https://toonily.com",
-			"minAppVersion": "0.7.1",
-			"packageFile": "en.toonily-v10.aix",
-			"iconFile": "en.toonily-v10.png",
+			"minAppVersion": "0.8.3",
+			"packageFile": "en.toonily-v11.aix",
+			"iconFile": "en.toonily-v11.png",
 			"status": "ready",
-			"lastMihonCommit": "c481bfccc9044c2e733f4c3cd0f193875d1a0524",
-			"lastAidokuCommit": "4f8922e1c939285ce6687e4af225d22d0deec093",
+			"lastMihonCommit": "0a4572b5c34f355d9c78ceceb8770b84e5cdde49",
+			"lastAidokuCommit": "7163bf754ba8fee084b7a82bffcd951097115c63",
 			"autoSync": false
 		}
 	]

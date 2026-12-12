@@ -173,6 +173,51 @@ pub enum Language {
 	Vietnamese = 9,
 }
 
+#[derive(Clone, Message)]
+pub struct TagName {
+	#[prost(string, tag = "1")]
+	pub name: String,
+	#[prost(string, tag = "2")]
+	pub slug: String,
+}
+
+#[derive(Clone, Message)]
+pub struct TitleLabels {
+	#[prost(int32, tag = "1")]
+	pub release_schedule: i32,
+}
+
+#[derive(Clone, Message)]
+pub struct LabelV2 {
+	#[prost(int32, tag = "1")]
+	pub id: i32,
+}
+impl LabelV2 {
+	pub fn magazine(&self) -> Option<&'static str> {
+		match self.id {
+			1 => Some("Weekly Shounen Jump"),
+			2 => Some("Jump SQ."),
+			3 => Some("V Jump"),
+			4 => Some("Weekly Young Jump"),
+			5 => Some("Shounen Jump+"),
+			8 => Some("MANGA Plus Creators"),
+			9 => Some("Manga Mee"),
+			12 => Some("Tonari no Young Jump"),
+			16 => Some("Saikyou Jump"),
+			19 => Some("Shounen Jump GIGA"),
+			20 => Some("Ultra Jump"),
+			21 => Some("Dash X Comic"),
+			23 => Some("Bessatsu Margaret"),
+			24 => Some("Young Jump+"),
+			_ => None,
+		}
+	}
+}
+
+const SCHEDULE_COMPLETED: i32 = 8;
+const SCHEDULE_ONE_SHOT: i32 = 9;
+const SCHEDULE_HIATUS: i32 = 10;
+
 #[derive(Message)]
 pub struct TitleDetailView {
 	#[prost(message, required, tag = "1")]
@@ -185,6 +230,12 @@ pub struct TitleDetailView {
 	pub non_appearance_info: String,
 	#[prost(message, repeated, tag = "28")]
 	pub chapter_list_group: Vec<ChapterListGroup>,
+	#[prost(message, repeated, tag = "31")]
+	pub genre_list: Vec<TagName>,
+	#[prost(message, optional, tag = "32")]
+	pub title_labels: Option<TitleLabels>,
+	#[prost(message, optional, tag = "39")]
+	pub label_v2: Option<LabelV2>,
 }
 impl TitleDetailView {
 	pub fn chapter_list(&self) -> Vec<&MangaPlusChapter> {
@@ -201,25 +252,50 @@ impl TitleDetailView {
 	fn is_oneshot(&self) -> bool {
 		self.chapter_list().len() == 1 && self.chapter_list()[0].name.to_lowercase() == "one-shot"
 	}
-	fn is_completed(&self) -> bool {
+	fn is_hiatus_text(non_appearance_info: &str) -> bool {
+		let lower = non_appearance_info.to_lowercase();
+		lower.contains("on a hiatus")
+			|| lower.contains("on hiatus")
+			|| lower.contains("suspendid")
+			|| lower.contains("suspendu")
+	}
+	fn is_completed_legacy(&self) -> bool {
 		self.non_appearance_info.to_lowercase().contains("complet")
 			|| self.is_oneshot()
 			|| self
 				.viewing_period_description
 				.contains("latest 0 chapters")
 	}
-	fn is_on_hiatus(&self) -> bool {
-		self.non_appearance_info
-			.to_lowercase()
-			.contains("on a hiatus")
+	pub fn status(&self) -> MangaStatus {
+		match self.title_labels.as_ref().map(|l| l.release_schedule) {
+			Some(SCHEDULE_COMPLETED | SCHEDULE_ONE_SHOT) => MangaStatus::Completed,
+			Some(SCHEDULE_HIATUS) => MangaStatus::Hiatus,
+			Some(schedule) if schedule > 0 => {
+				if Self::is_hiatus_text(&self.non_appearance_info) {
+					MangaStatus::Hiatus
+				} else {
+					MangaStatus::Ongoing
+				}
+			}
+			_ => {
+				if self.is_completed_legacy() {
+					MangaStatus::Completed
+				} else if Self::is_hiatus_text(&self.non_appearance_info) {
+					MangaStatus::Hiatus
+				} else {
+					MangaStatus::Ongoing
+				}
+			}
+		}
 	}
 }
 impl From<TitleDetailView> for Manga {
 	fn from(value: TitleDetailView) -> Self {
+		let status = value.status();
 		let description = format!(
 			"{}\n\n{}",
 			value.overview.as_deref().unwrap_or_default(),
-			if value.is_completed() {
+			if status == MangaStatus::Completed {
 				""
 			} else {
 				&value.viewing_period_description
@@ -227,17 +303,23 @@ impl From<TitleDetailView> for Manga {
 		)
 		.trim()
 		.into();
-		let status = if value.is_completed() {
-			MangaStatus::Completed
-		} else if value.is_on_hiatus() {
-			MangaStatus::Hiatus
-		} else {
-			MangaStatus::Ongoing
-		};
+		let mut tags: Vec<String> = value
+			.genre_list
+			.iter()
+			.map(|tag| tag.name.trim())
+			.filter(|name| !name.is_empty())
+			.map(Into::into)
+			.collect();
+		if let Some(magazine) = value.label_v2.as_ref().and_then(LabelV2::magazine)
+			&& !tags.iter().any(|existing| existing == magazine)
+		{
+			tags.push(magazine.into());
+		}
 		let base: Manga = value.title.into();
 		Manga {
 			description: Some(description),
 			url: Some(format!("{BASE_URL}/titles/{}", base.key)),
+			tags: (!tags.is_empty()).then_some(tags),
 			status,
 			content_rating: ContentRating::Safe,
 			viewer: Viewer::RightToLeft,
@@ -309,4 +391,82 @@ pub struct MangaPage {
 	pub image_url: String,
 	#[prost(string, optional, tag = "5")]
 	pub encryption_key: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use aidoku::alloc::vec;
+
+	fn sample_detail(
+		release_schedule: Option<i32>,
+		non_appearance_info: &str,
+		label_id: Option<i32>,
+		genres: &[&str],
+	) -> TitleDetailView {
+		TitleDetailView {
+			title: Title {
+				title_id: 100,
+				name: "Sample".into(),
+				author: None,
+				portrait_image_url: "https://example.com/cover.jpg".into(),
+				language_code: Some(0),
+			},
+			overview: Some("Overview".into()),
+			viewing_period_description: "First 3 and latest 3 chapters free".into(),
+			non_appearance_info: non_appearance_info.into(),
+			chapter_list_group: vec![],
+			genre_list: genres
+				.iter()
+				.map(|name| TagName {
+					name: (*name).into(),
+					slug: (*name).into(),
+				})
+				.collect(),
+			title_labels: release_schedule.map(|schedule| TitleLabels {
+				release_schedule: schedule,
+			}),
+			label_v2: label_id.map(|id| LabelV2 { id }),
+		}
+	}
+
+	#[test]
+	fn release_schedule_maps_status_and_hiatus_text() {
+		assert_eq!(
+			sample_detail(Some(SCHEDULE_COMPLETED), "", None, &[]).status(),
+			MangaStatus::Completed
+		);
+		assert_eq!(
+			sample_detail(Some(SCHEDULE_ONE_SHOT), "", None, &[]).status(),
+			MangaStatus::Completed
+		);
+		assert_eq!(
+			sample_detail(Some(SCHEDULE_HIATUS), "", None, &[]).status(),
+			MangaStatus::Hiatus
+		);
+		assert_eq!(
+			sample_detail(Some(1), "Series suspendido", None, &[]).status(),
+			MangaStatus::Hiatus
+		);
+		assert_eq!(
+			sample_detail(Some(1), "Next chapter next week", None, &[]).status(),
+			MangaStatus::Ongoing
+		);
+	}
+
+	#[test]
+	fn magazine_label_and_genres_merge_without_duplicates() {
+		let manga: Manga =
+			sample_detail(Some(1), "", Some(5), &["Action", "", "Shounen Jump+"]).into();
+		assert_eq!(
+			manga.tags,
+			Some(vec!["Action".into(), "Shounen Jump+".into()])
+		);
+
+		let manga_with_mag: Manga = sample_detail(Some(1), "", Some(1), &["Action"]).into();
+		assert_eq!(
+			manga_with_mag.tags,
+			Some(vec!["Action".into(), "Weekly Shounen Jump".into()])
+		);
+	}
 }
