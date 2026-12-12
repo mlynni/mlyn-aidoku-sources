@@ -24,7 +24,9 @@ mod site_key;
 mod web;
 
 use models::*;
-use settings::{ALT_MIRROR, DEFAULT_MIRROR, VERIFY_KEY, VERIFY_WS_KEY};
+use settings::{
+	DEFAULT_MIRROR, ST_MIRROR, VERIFY_KEY, VERIFY_ST_KEY, VERIFY_WS_KEY, WS_MIRROR,
+};
 
 struct Comix;
 
@@ -836,7 +838,7 @@ impl CoverImageProcessor for Comix {
 			} else if orig_url.ends_with(".jpg") {
 				candidates.push(orig_url.replacen(".jpg", "@280.jpg", 1));
 			}
-			if let Some(alt) = settings::alternate_mirror(orig_url) {
+			for alt in settings::alternate_mirrors(orig_url) {
 				candidates.push(alt.clone());
 				if alt.contains("@280.") {
 					candidates.push(alt.replace("@280.", "."));
@@ -1006,19 +1008,26 @@ impl NotificationHandler for Comix {
 	fn handle_notification(&self, notification: String) {
 		if notification == "resetFilters" {
 			settings::reset_filters();
+		} else if notification == "syncHubMirrors" {
+			let _ = web::refresh_mirror_from_hub(None);
 		}
 	}
 }
 
 impl DeepLinkHandler for Comix {
 	fn handle_deep_link(&self, url: String) -> Result<Option<DeepLinkResult>> {
+		let active_origin = settings::base_url();
+		let active_slash = format!("{active_origin}/");
+		let active_www = active_slash.replacen("https://", "https://www.", 1);
 		let path = [
+			active_slash.as_str(),
+			active_www.as_str(),
 			"https://comix.li/",
 			"https://www.comix.li/",
-			"https://comix.ws/",
-			"https://www.comix.ws/",
 			"https://comix.st/",
 			"https://www.comix.st/",
+			"https://comix.ws/",
+			"https://www.comix.ws/",
 			"https://comix.to/",
 			"https://www.comix.to/",
 		]
@@ -1055,9 +1064,11 @@ impl DeepLinkHandler for Comix {
 
 impl WebLoginHandler for Comix {
 	fn handle_web_login(&self, key: String, cookies: HashMap<String, String>) -> Result<bool> {
-		if key == VERIFY_KEY || key == VERIFY_WS_KEY {
+		if key == VERIFY_KEY || key == VERIFY_ST_KEY || key == VERIFY_WS_KEY {
 			let mirror_url = if key == VERIFY_WS_KEY {
-				ALT_MIRROR
+				WS_MIRROR
+			} else if key == VERIFY_ST_KEY {
+				ST_MIRROR
 			} else {
 				DEFAULT_MIRROR
 			};

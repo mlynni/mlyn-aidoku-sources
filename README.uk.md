@@ -24,8 +24,8 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 
 | Джерело | ID | Версія | Мови | Мін. Aidoku | Базовий URL | Примітки |
 |---|---|---:|---|---:|---|---|
-| Atsumaru | `en.atsumaru` | `v13` | `en` | `0.7.1` | https://atsu.moe | Пряме JSON API |
-| Comix | `en.comix` | `v41` | `en` | `0.8.4` | https://comix.to | Швидкий підписаний API (`SiteKey`/`SecureKey`, `x-enc` v3 binary deflate) + паралельні глави та легкий WebView (`/robots.txt`) фолбек |
+| Atsumaru | `en.atsumaru` | `v14` | `en` | `0.7.1` | https://atsu.moe | Пряме JSON API |
+| Comix | `en.comix` | `v43` | `en` | `0.8.4` | https://comix.li | Швидкий підписаний API (`SiteKey`/`SecureKey`, `x-enc` v3 binary deflate), автооновлення домену через `mycomix.info` + легкий WebView (`/robots.txt`) фолбек |
 | Kagane | `multi.kagane` | `v26` | 15 мов | `0.7.1` | https://kagane.moe | Манхва та манґа |
 | MANGA Plus | `multi.mangaplus` | `v6` | 9 мов | `0.7.2` | https://mangaplus.shueisha.co.jp | Офіційні релізи Shueisha |
 | Mangaball | `multi.mangaball` | `v19` | 34 мови (incl. `uk`) | `0.7.1` | https://mangaball.com | Мульти-CDN фолбек постерів і `.512.jpg` |
@@ -40,9 +40,9 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 | MangaNelo | `en.manganelo` | `v4` | `en` | `0.7.1` | https://www.nelomanga.net | Шаблон `mangabox` |
 | MangaPill | `en.mangapill` | `v4` | `en` | `0.7.1` | https://mangapill.com | Порт на Rust із Mihon Kotlin |
 | Toonily | `en.toonily` | `v10` | `en` | `0.7.1` | https://toonily.com | Шаблон `madara` (18+) |
-| Weeb Central | `en.weebcentral` | `v9` | `en` | `0.7.1` | https://weebcentral.com | Пошук і фільтри |
+| Weeb Central | `en.weebcentral` | `v10` | `en` | `0.7.1` | https://weebcentral.com | Пошук і фільтри |
 
-> **Примітка для Comix:** джерело переписано з нуля за архітектурою Mihon без реверс-інжинірингу API-підписів, тому воно не скидає верифікацію кожні кілька хвилин. У **Comix → Settings → Mirror** можна перемикатись між `https://comix.to` та `https://comix.ws`; пункт **Site Check** (`Verify comix.to` / `Verify comix.ws`) потрібен лише якщо сайт сам запросив перевірку.
+> **Примітка для Comix:** активні дзеркала — `https://comix.li`, `https://comix.st` та `https://comix.ws` (старий `comix.to` автоматично мігрує на `comix.li`, а новий домен підтягується з `https://mycomix.info`). Перемкнути дзеркало або оновити список з хабу можна у **Comix → Settings → Connection**; пункт **Verify** потрібен лише якщо сайт сам запросив перевірку.
 
 ## Підтримка та автоматизація
 

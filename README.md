@@ -24,8 +24,8 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 
 | Source | ID | Version | Languages | Min. Aidoku | Base URL | Notes |
 |---|---|---:|---|---:|---|---|
-| Atsumaru | `en.atsumaru` | `v13` | `en` | `0.7.1` | https://atsu.moe | Direct JSON API |
-| Comix | `en.comix` | `v41` | `en` | `0.8.4` | https://comix.to | Fast signed API (`SiteKey`/`SecureKey`, `x-enc` v3 binary deflate) + parallel chapters & lightweight `/robots.txt` WebView fallback |
+| Atsumaru | `en.atsumaru` | `v14` | `en` | `0.7.1` | https://atsu.moe | Direct JSON API |
+| Comix | `en.comix` | `v43` | `en` | `0.8.4` | https://comix.li | Fast signed API (`SiteKey`/`SecureKey`, `x-enc` v3 binary deflate), auto domain migration via `mycomix.info`, parallel chapters & `/robots.txt` WebView fallback |
 | Kagane | `multi.kagane` | `v26` | 15 languages | `0.7.1` | https://kagane.moe | Multi-language manhwa & manga |
 | MANGA Plus | `multi.mangaplus` | `v6` | 9 languages | `0.7.2` | https://mangaplus.shueisha.co.jp | Official Shueisha releases |
 | Mangaball | `multi.mangaball` | `v19` | 34 languages (incl. `uk`) | `0.7.1` | https://mangaball.com | Multi-CDN poster fallback & `.512.jpg` cover optimization |
@@ -40,9 +40,9 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 | MangaNelo | `en.manganelo` | `v4` | `en` | `0.7.1` | https://www.nelomanga.net | `mangabox` template |
 | MangaPill | `en.mangapill` | `v4` | `en` | `0.7.1` | https://mangapill.com | Rust port from Mihon Kotlin source |
 | Toonily | `en.toonily` | `v10` | `en` | `0.7.1` | https://toonily.com | `madara` template (18+) |
-| Weeb Central | `en.weebcentral` | `v9` | `en` | `0.7.1` | https://weebcentral.com | Full catalog & filters |
+| Weeb Central | `en.weebcentral` | `v10` | `en` | `0.7.1` | https://weebcentral.com | Full catalog & filters |
 
-> **Comix note:** Rewritten from Mihon's WebView architecture without reverse-engineered API signing, avoiding frequent verification drops. You can switch between `https://comix.to` and `https://comix.ws` in **Comix → Settings → Mirror**; use **Site Check** (`Verify comix.to` / `Verify comix.ws`) only if Comix explicitly asks for verification.
+> **Comix note:** Active mirrors are `https://comix.li`, `https://comix.st`, and `https://comix.ws` (old `comix.to` auto-migrates and detects domain changes from `https://mycomix.info`). Switch mirrors or update from the hub in **Comix → Settings → Connection**; use **Verify** only if Comix explicitly asks for verification.
 
 ## Maintenance & CLI
 

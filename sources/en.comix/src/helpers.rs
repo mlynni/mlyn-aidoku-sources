@@ -87,11 +87,103 @@ pub fn extract_initial_data_json(html: &str) -> Option<&str> {
 	Some(content_start[..end_offset].trim())
 }
 
+pub fn host_of(url: &str) -> &str {
+	let after_scheme = url
+		.trim()
+		.strip_prefix("https://")
+		.or_else(|| url.trim().strip_prefix("http://"))
+		.unwrap_or(url.trim());
+	let host = after_scheme
+		.split(['/', ':', '?', '#'])
+		.next()
+		.unwrap_or("");
+	host.strip_prefix("www.").unwrap_or(host)
+}
+
+pub fn replace_origin(url: &str, new_origin: &str) -> String {
+	let base = new_origin.trim().trim_end_matches('/');
+	let trimmed = url.trim();
+	if let Some(rest) = trimmed
+		.strip_prefix("https://")
+		.or_else(|| trimmed.strip_prefix("http://"))
+	{
+		if let Some(slash) = rest.find('/') {
+			return format!("{base}{}", &rest[slash..]);
+		}
+		return base.to_string();
+	}
+	if trimmed.starts_with('/') {
+		format!("{base}{trimmed}")
+	} else {
+		format!("{base}/{trimmed}")
+	}
+}
+
 pub fn is_waf_or_cf_html(html: &str) -> bool {
 	html.contains("<title>Security check</title>")
 		|| html.contains("<title>Just a moment...</title>")
 		|| html.contains("/@waf/challenge")
 		|| html.contains("cf-mitigated")
+}
+
+pub fn is_domain_move_html(html: &str) -> bool {
+	!html.contains("/dist/main-")
+		&& (html.contains("We're moving to a new domain")
+			|| html.contains("DOMAIN MOVE")
+			|| (html.contains("mycomix.info") && !html.contains("id=\"initial-data\"")))
+}
+
+/// Extracts official mirror origins from `mycomix.info` (`section[aria-labelledby=domains-title]`).
+pub fn parse_hub_domains(html: &str) -> Vec<String> {
+	let section_start = html
+		.find("aria-labelledby=\"domains-title\"")
+		.or_else(|| html.find("aria-labelledby='domains-title'"))
+		.or_else(|| html.find("aria-labelledby=domains-title"));
+	let scope = match section_start {
+		Some(idx) => {
+			let after = &html[idx..];
+			let end = after.find("</section>").unwrap_or(after.len());
+			&after[..end]
+		}
+		None => return Vec::new(),
+	};
+
+	let mut out = Vec::new();
+	let mut cursor = 0;
+	while let Some(pos) = scope[cursor..].find("href=") {
+		let after_attr = &scope[cursor + pos + 5..];
+		let quote = match after_attr.as_bytes().first().copied() {
+			Some(b'"') | Some(b'\'') => after_attr.as_bytes()[0] as char,
+			_ => {
+				cursor += pos + 5;
+				continue;
+			}
+		};
+		let val_slice = &after_attr[1..];
+		let Some(end_q) = val_slice.find(quote) else {
+			break;
+		};
+		let href = val_slice[..end_q].trim();
+		if let Some(after_scheme) = href.strip_prefix("https://") {
+			let host = after_scheme
+				.split(['/', '?', '#'])
+				.next()
+				.unwrap_or("")
+				.trim();
+			let bare = host.strip_prefix("www.").unwrap_or(host);
+			if !bare.is_empty()
+				&& !bare.eq_ignore_ascii_case("mycomix.info")
+				&& !bare.eq_ignore_ascii_case("comix.to")
+			{
+				let origin = format!("https://{host}");
+				if !out.iter().any(|existing: &String| existing.eq_ignore_ascii_case(&origin)) {
+					out.push(origin);
+				}
+			}
+		}
+		cursor += pos + 5 + 1 + end_q + 1;
+	}
+	out
 }
 
 pub fn parse_relative_date(token: &str) -> Option<i64> {
@@ -227,5 +319,47 @@ pub fn dedup_insert(map: &mut HashMap<String, HarvestedChapter>, ch: HarvestedCh
 	};
 	if replace {
 		map.insert(key, ch);
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use aidoku::alloc::vec;
+
+	#[test]
+	fn parse_hub_domains_extracts_official_mirrors_only() {
+		let html = r#"
+			<section aria-labelledby="domains-title">
+				<ul>
+					<li><a href="https://comix.li">comix.li</a></li>
+					<li><a href="https://comix.st/">comix.st</a></li>
+					<li><a href="https://comix.ws">comix.ws</a></li>
+				</ul>
+			</section>
+			<section aria-labelledby="hub-domains-title">
+				<a href="https://mycomix.info/">mycomix.info</a>
+			</section>
+			<section aria-labelledby="community-title">
+				<a href="https://comix.li/community">Community</a>
+				<a href="https://discord.gg/at5d9rkfUy">Discord</a>
+			</section>
+		"#;
+		assert_eq!(
+			parse_hub_domains(html),
+			vec![
+				"https://comix.li",
+				"https://comix.st",
+				"https://comix.ws",
+			]
+		);
+	}
+
+	#[test]
+	fn domain_move_detection_distinguishes_retired_notice_from_site() {
+		let moved = r#"<html><title>We're moving to a new domain - Comix</title><body>Find the new domain mycomix.info</body></html>"#;
+		let live = r#"<html><head><script type="module" src="/assets/build/35595e/dist/main-abc.js"></script></head><body><script id="initial-data">{}</script></body></html>"#;
+		assert!(is_domain_move_html(moved));
+		assert!(!is_domain_move_html(live));
 	}
 }

@@ -24,7 +24,7 @@ const HARVEST_BROWSE_JS: &str = include_str!("../assets/harvest_browse.js");
 const HARVEST_CHAPTERS_JS: &str = include_str!("../assets/harvest_chapters.js");
 const CHAPTER_PAGES_JS: &str = include_str!("../assets/chapter_pages.js");
 
-const WAF_ERROR_MSG: &str = "Comix requested a security check. Open Comix Settings → Site Check (Verify comix.to / Verify comix.ws) or switch Mirror.";
+const WAF_ERROR_MSG: &str = "Comix requested a security check. Open Comix Settings → Connection (Verify comix.li / Verify comix.st / Verify comix.ws) or switch Mirror.";
 
 const READY_PROBE_JS: &str = "(() => JSON.stringify({ ready: document.readyState || 'loading', href: location.href || '', path: location.pathname || '', title: document.title || '', hasInitialData: !!document.querySelector('script#initial-data'), waf: (location.pathname || '').startsWith('/@waf/') || document.title === 'Security check' || document.title === 'Just a moment...' || !!document.querySelector('iframe[src*=\"/@waf/challenge\"]') }))()";
 
@@ -333,6 +333,30 @@ fn decode_signed_payload<T: DeserializeOwned>(
 	PayloadOutcome::Fatal(format!("Comix API returned status {status}"))
 }
 
+fn resolve_active_site_key(
+	base: &str,
+	key_refreshed: bool,
+	referer_path: &str,
+) -> core::result::Result<(CachedSiteKey, String, String, Option<String>), ApiError> {
+	let active_base = settings::base_url();
+	let effective_base = if cached_host_differs(base, &active_base) {
+		active_base.as_str()
+	} else {
+		base
+	};
+	let cached = load_or_extract_site_key(effective_base, key_refreshed)?;
+	let post_base = if !cached.host.is_empty()
+		&& !helpers::host_of(effective_base).eq_ignore_ascii_case(&cached.host)
+	{
+		format!("https://{}", cached.host)
+	} else {
+		effective_base.to_string()
+	};
+	let active_referer = resolve_referer(&post_base, referer_path);
+	let waf_pass = settings::waf_pass_for(&post_base);
+	Ok((cached, post_base, active_referer, waf_pass))
+}
+
 pub fn call_signed_api<T: DeserializeOwned>(
 	base_url: &str,
 	api_path: &str,
@@ -340,24 +364,23 @@ pub fn call_signed_api<T: DeserializeOwned>(
 	referer_path: &str,
 ) -> core::result::Result<T, ApiError> {
 	let base = base_url.trim_end_matches('/');
-	let referer = resolve_referer(base, referer_path);
 	let mut key_refreshed = false;
 	let mut gateway_retried = false;
 
 	loop {
-		let cached = load_or_extract_site_key(base, key_refreshed)?;
-		let waf_pass = settings::waf_pass_for(base);
+		let (cached, post_base, active_referer, waf_pass) =
+			resolve_active_site_key(base, key_refreshed, referer_path)?;
 		let req = build_signed_api_request(
-			base,
+			&post_base,
 			api_path,
 			params,
 			&cached.key,
-			&referer,
+			&active_referer,
 			waf_pass.as_deref(),
 		)?;
 
 		let resp = req.send().map_err(|e| ApiError::Other(format!("{e:?}")))?;
-		capture_waf_pass(&resp, base);
+		capture_waf_pass(&resp, &post_base);
 
 		let status = resp.status_code();
 		let build_id = resp.get_header("x-build-id");
@@ -374,7 +397,7 @@ pub fn call_signed_api<T: DeserializeOwned>(
 			PayloadOutcome::Ok(parsed) => return Ok(parsed),
 			PayloadOutcome::CaptchaRequired => return Err(ApiError::CaptchaRequired),
 			PayloadOutcome::KeyRetired if !key_refreshed => {
-				settings::set_cached_site_key(None);
+				settings::set_cached_site_key_for(&post_base, None);
 				key_refreshed = true;
 			}
 			PayloadOutcome::KeyRetired => {
@@ -401,23 +424,22 @@ pub fn call_signed_api_batch<T: DeserializeOwned>(
 		return Ok(Vec::new());
 	}
 	let base = base_url.trim_end_matches('/');
-	let referer = resolve_referer(base, referer_path);
 	let mut out = Vec::with_capacity(requests.len());
 	let mut key_refreshed = false;
 
 	for chunk in requests.chunks(4) {
 		let mut gateway_retried = false;
 		loop {
-			let cached = load_or_extract_site_key(base, key_refreshed)?;
-			let waf_pass = settings::waf_pass_for(base);
+			let (cached, post_base, active_referer, waf_pass) =
+				resolve_active_site_key(base, key_refreshed, referer_path)?;
 			let mut reqs = Vec::with_capacity(chunk.len());
 			for (api_path, params) in chunk {
 				reqs.push(build_signed_api_request(
-					base,
+					&post_base,
 					api_path,
 					params,
 					&cached.key,
-					&referer,
+					&active_referer,
 					waf_pass.as_deref(),
 				)?);
 			}
@@ -432,7 +454,7 @@ pub fn call_signed_api_batch<T: DeserializeOwned>(
 
 			for resp_res in responses {
 				let resp = resp_res.map_err(|e| ApiError::Other(format!("{e:?}")))?;
-				capture_waf_pass(&resp, base);
+				capture_waf_pass(&resp, &post_base);
 				let status = resp.status_code();
 				let build_id = resp.get_header("x-build-id");
 				let enc_header = resp.get_header("x-enc");
@@ -460,7 +482,7 @@ pub fn call_signed_api_batch<T: DeserializeOwned>(
 				}
 				Some(PayloadOutcome::CaptchaRequired) => return Err(ApiError::CaptchaRequired),
 				Some(PayloadOutcome::KeyRetired) if !key_refreshed => {
-					settings::set_cached_site_key(None);
+					settings::set_cached_site_key_for(&post_base, None);
 					key_refreshed = true;
 				}
 				Some(PayloadOutcome::KeyRetired) => {
@@ -800,36 +822,107 @@ pub fn fetch_chapters_in_webview(base_url: &str, hid: &str) -> Result<Vec<Harves
 	Ok(all)
 }
 
-fn try_http_initial_data(url: &str) -> Option<InitialData> {
-	let mut req = Request::get(url)
-		.ok()?
+fn cached_host_differs(a: &str, b: &str) -> bool {
+	!helpers::host_of(a).eq_ignore_ascii_case(helpers::host_of(b))
+}
+
+pub fn refresh_mirror_from_hub(avoid_host: Option<&str>) -> Option<String> {
+	let avoid = avoid_host.map(helpers::host_of).filter(|h| !h.is_empty());
+	let mut candidates = Vec::new();
+	if let Ok(req) = Request::get(settings::HUB_URL)
+		&& let Ok(resp) = req.header("User-Agent", USER_AGENT).send()
+		&& resp.status_code() < 400
+		&& let Ok(html) = resp.get_string()
+	{
+		candidates = helpers::parse_hub_domains(&html);
+	}
+	for &fallback in settings::KNOWN_MIRRORS {
+		if !candidates
+			.iter()
+			.any(|c| c.eq_ignore_ascii_case(fallback))
+		{
+			candidates.push(fallback.to_string());
+		}
+	}
+	let picked = candidates
+		.iter()
+		.find(|c| {
+			avoid
+				.as_deref()
+				.is_none_or(|a| !helpers::host_of(c).eq_ignore_ascii_case(a))
+		})
+		.cloned()
+		.or_else(|| candidates.into_iter().next())?;
+	settings::apply_active_mirror(&picked);
+	Some(picked)
+}
+
+enum HttpInitOutcome {
+	Ok(InitialData),
+	DomainMoved,
+	Unavailable,
+}
+
+fn try_http_initial_data_outcome(url: &str) -> HttpInitOutcome {
+	let Ok(mut req) = Request::get(url) else {
+		return HttpInitOutcome::Unavailable;
+	};
+	req = req
 		.header("User-Agent", USER_AGENT)
 		.header("Accept", "text/html,application/xhtml+xml");
 	if let Some(token) = settings::waf_pass_for(url) {
 		req = req.header("Cookie", &format!("waf_pass={token}"));
 	}
-	let resp = req.send().ok()?;
+	let Ok(resp) = req.send() else {
+		return HttpInitOutcome::Unavailable;
+	};
 	capture_waf_pass(&resp, url);
 	if resp.status_code() >= 400 {
-		return None;
+		return HttpInitOutcome::Unavailable;
 	}
-	let html = resp.get_string().ok()?;
+	let Ok(html) = resp.get_string() else {
+		return HttpInitOutcome::Unavailable;
+	};
+	if helpers::is_domain_move_html(&html) {
+		return HttpInitOutcome::DomainMoved;
+	}
 	if helpers::is_waf_or_cf_html(&html) {
-		return None;
+		return HttpInitOutcome::Unavailable;
 	}
-	let json_str = helpers::extract_initial_data_json(&html)?;
-	let parsed = serde_json::from_str::<InitialData>(json_str).ok()?;
+	let Some(json_str) = helpers::extract_initial_data_json(&html) else {
+		return HttpInitOutcome::Unavailable;
+	};
+	let Ok(parsed) = serde_json::from_str::<InitialData>(json_str) else {
+		return HttpInitOutcome::Unavailable;
+	};
 	settings::mark_verified(true);
-	Some(parsed)
+	HttpInitOutcome::Ok(parsed)
+}
+
+fn try_http_initial_data(url: &str) -> Option<InitialData> {
+	match try_http_initial_data_outcome(url) {
+		HttpInitOutcome::Ok(parsed) => Some(parsed),
+		HttpInitOutcome::DomainMoved | HttpInitOutcome::Unavailable => None,
+	}
 }
 
 /// Fetches SSR `script#initial-data` via HTTP first, falling back to WebView if challenged.
 pub fn fetch_initial_data(url: &str) -> Result<InitialData> {
-	if let Some(parsed) = try_http_initial_data(url) {
-		return Ok(parsed);
+	let mut target_url = url.to_string();
+	match try_http_initial_data_outcome(&target_url) {
+		HttpInitOutcome::Ok(parsed) => return Ok(parsed),
+		HttpInitOutcome::DomainMoved => {
+			if let Some(new_base) = refresh_mirror_from_hub(Some(helpers::host_of(&target_url))) {
+				target_url = helpers::replace_origin(&target_url, &new_base);
+				if let Some(parsed) = try_http_initial_data(&target_url) {
+					return Ok(parsed);
+				}
+			}
+		}
+		HttpInitOutcome::Unavailable => {}
 	}
 
-	let wv = open_page(url, true)?;
+	let wv = open_page(&target_url, true)?;
 	let raw = wv
 		.eval(READ_INITIAL_DATA_JS)
 		.map_err(|_| error!("Failed to read initial-data from WebView"))?;

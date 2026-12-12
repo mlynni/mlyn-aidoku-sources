@@ -168,20 +168,31 @@ function updateMirrorSettings(crateDir, mihonMirrors) {
 	const settings = readJson(settingsPath);
 	if (!Array.isArray(settings)) return false;
 
+	const deduped = Array.from(new Set(mihonMirrors));
 	let changed = false;
 	const walk = (items) => {
 		for (const item of items) {
 			if (!item || typeof item !== "object") continue;
 			if (item.key === "mirror" && item.type === "select" && Array.isArray(item.values)) {
-				const missing = mihonMirrors.filter((u) => !item.values.includes(u));
-				if (missing.length > 0) {
-					item.values.push(...missing);
+				const formatTitle = (u) => u.replace(/^https?:\/\//, "").replace(/\/+$/, "");
+				if (typeof item.default === "string" && !deduped.includes(item.default)) {
+					item.default = deduped[0];
+					item.values = [...deduped];
 					if (Array.isArray(item.titles)) {
-						for (const u of missing) {
-							item.titles.push(u.replace(/^https?:\/\//, "").replace(/\/+$/, ""));
-						}
+						item.titles = deduped.map(formatTitle);
 					}
 					changed = true;
+				} else {
+					const missing = deduped.filter((u) => !item.values.includes(u));
+					if (missing.length > 0) {
+						item.values.push(...missing);
+						if (Array.isArray(item.titles)) {
+							for (const u of missing) {
+								item.titles.push(formatTitle(u));
+							}
+						}
+						changed = true;
+					}
 				}
 			}
 			if (Array.isArray(item.items)) {

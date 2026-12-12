@@ -8,18 +8,27 @@
 				"key": "mirror",
 				"title": "Mirror",
 				"values": [
-					"https://comix.to",
-					"https://comix.ws",
 					"https://comix.li",
-					"https://comix.st"
+					"https://comix.st",
+					"https://comix.ws"
 				],
 				"titles": [
-					"comix.to",
-					"comix.ws",
 					"comix.li",
-					"comix.st"
+					"comix.st",
+					"comix.ws"
 				],
-				"default": "https://comix.to",
+				"default": "https://comix.li",
+				"refreshes": [
+					"content",
+					"listings"
+				]
+			},
+			{
+				"type": "text",
+				"key": "customMirror",
+				"title": "Custom / Hub Mirror",
+				"placeholder": "Optional https://... (auto-updated from mycomix.info)",
+				"default": "",
 				"refreshes": [
 					"content",
 					"listings"
@@ -28,10 +37,22 @@
 			{
 				"type": "login",
 				"method": "web",
-				"url": "https://comix.to/@waf/challenge?return=/",
+				"url": "https://comix.li/@waf/challenge?return=/",
 				"key": "verify",
-				"title": "Verify comix.to",
-				"logoutTitle": "comix.to: verified ✓ (tap to reset)",
+				"title": "Verify comix.li",
+				"logoutTitle": "comix.li: verified ✓ (tap to reset)",
+				"refreshes": [
+					"content",
+					"listings"
+				]
+			},
+			{
+				"type": "login",
+				"method": "web",
+				"url": "https://comix.st/@waf/challenge?return=/",
+				"key": "verifySt",
+				"title": "Verify comix.st",
+				"logoutTitle": "comix.st: verified ✓ (tap to reset)",
 				"refreshes": [
 					"content",
 					"listings"
@@ -48,9 +69,19 @@
 					"content",
 					"listings"
 				]
+			},
+			{
+				"type": "button",
+				"key": "syncHubMirrors",
+				"title": "Update Domain from mycomix.info",
+				"notification": "syncHubMirrors",
+				"refreshes": [
+					"content",
+					"listings"
+				]
 			}
 		],
-		"footer": "Pick the mirror you want to use. Comix passes its security check on its own most of the time, and the entry for the active mirror turns into \"verified ✓\" once pages load. Only open Verify if Comix asks for a check."
+		"footer": "Official active mirrors: comix.li, comix.st, comix.ws (comix.to was retired and auto-migrates to comix.li). Tap \"Update Domain from mycomix.info\" if Comix moves domains again, and only open Verify if Comix asks for a security check."
 	},
 	{
 		"type": "group",

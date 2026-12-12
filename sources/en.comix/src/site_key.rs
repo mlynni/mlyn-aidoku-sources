@@ -1,4 +1,4 @@
-use crate::{settings, web};
+use crate::{helpers, settings, web};
 use aidoku::{
 	HashMap, Result,
 	alloc::{String, Vec, format, string::ToString, vec},
@@ -422,17 +422,28 @@ fn find_secure_import(main_js: &str) -> Option<String> {
 }
 
 pub fn extract_site_key(base_url: &str, waf_pass: Option<&str>) -> Result<CachedSiteKey> {
-	let html = fetch_text(base_url, waf_pass)?;
+	let mut active_base = base_url.trim_end_matches('/').to_string();
+	let mut active_waf = waf_pass.map(str::to_string);
+	let mut html = fetch_text(&active_base, active_waf.as_deref())?;
+	if helpers::is_domain_move_html(&html)
+		&& let Some(new_base) = web::refresh_mirror_from_hub(Some(helpers::host_of(&active_base)))
+		&& !helpers::host_of(&new_base).eq_ignore_ascii_case(helpers::host_of(&active_base))
+	{
+		active_waf = settings::waf_pass_for(&new_base);
+		html = fetch_text(&new_base, active_waf.as_deref())?;
+		active_base = new_base;
+	}
+
 	let main_src = find_main_script_src(&html)
 		.ok_or_else(|| error!("Could not find Comix main script"))?;
 	let build = extract_build_id(&main_src).unwrap_or_else(|| "0".into());
-	let main_url = resolve_script_url(base_url, &main_src);
-	let main_js = fetch_text(&main_url, waf_pass)?;
+	let main_url = resolve_script_url(&active_base, &main_src);
+	let main_js = fetch_text(&main_url, active_waf.as_deref())?;
 	let secure_rel = find_secure_import(&main_js)
 		.ok_or_else(|| error!("Could not find Comix secure import"))?;
 	let secure_url = resolve_script_url(&main_url, &secure_rel);
 
-	let raw = web::eval_secure_key_module(base_url, &secure_url, FIND_KEY_JS)?;
+	let raw = web::eval_secure_key_module(&active_base, &secure_url, FIND_KEY_JS)?;
 	let trimmed = raw.trim();
 	if trimmed.is_empty() {
 		bail!("Comix site key not found in secure bundle");
@@ -452,17 +463,10 @@ pub fn extract_site_key(base_url: &str, waf_pass: Option<&str>) -> Result<Cached
 			.map_err(|_| error!("Invalid byte in Comix site key material"))?;
 		material.push(val as u8);
 	}
-	let host = base_url
-		.strip_prefix("https://")
-		.or_else(|| base_url.strip_prefix("http://"))
-		.unwrap_or(base_url)
-		.split(['/', ':', '?', '#'])
-		.next()
-		.unwrap_or("")
-		.to_string();
+	let host = helpers::host_of(&active_base).to_string();
 	let key = SiteKey::of(kid, &material)?;
 	let cached = CachedSiteKey { key, build, host };
-	settings::set_cached_site_key(Some(&cached.serialize()));
+	settings::set_cached_site_key_for(&active_base, Some(&cached.serialize()));
 	Ok(cached)
 }
 
