@@ -17,9 +17,9 @@
 		{
 			"id": "en.comix",
 			"name": "Comix",
-			"version": 43,
-			"iconURL": "icons/en.comix-v43.png",
-			"downloadURL": "sources/en.comix-v43.aix",
+			"version": 44,
+			"iconURL": "icons/en.comix-v44.png",
+			"downloadURL": "sources/en.comix-v44.aix",
 			"languages": [
 				"en"
 			],
@@ -111,9 +111,9 @@
 		{
 			"id": "en.mangakakalot",
 			"name": "MangaKakalot",
-			"version": 6,
-			"iconURL": "icons/en.mangakakalot-v6.png",
-			"downloadURL": "sources/en.mangakakalot-v6.aix",
+			"version": 7,
+			"iconURL": "icons/en.mangakakalot-v7.png",
+			"downloadURL": "sources/en.mangakakalot-v7.aix",
 			"languages": [
 				"en"
 			],
