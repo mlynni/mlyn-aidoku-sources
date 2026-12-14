@@ -4,7 +4,7 @@
 		"title": "Connection",
 		"items": [
 			{
-				"type": "select",
+				"type": "picker",
 				"key": "mirror",
 				"title": "Mirror",
 				"values": [
@@ -24,64 +24,92 @@
 				]
 			},
 			{
-				"type": "text",
-				"key": "customMirror",
-				"title": "Custom / Hub Mirror",
-				"placeholder": "Optional https://... (auto-updated from mycomix.info)",
-				"default": "",
-				"refreshes": [
-					"content",
-					"listings"
-				]
-			},
-			{
-				"type": "login",
-				"method": "web",
-				"url": "https://comix.li/@waf/challenge?return=/",
-				"key": "verify",
-				"title": "Verify comix.li",
-				"logoutTitle": "comix.li: verified ✓ (tap to reset)",
-				"refreshes": [
-					"content",
-					"listings"
-				]
-			},
-			{
-				"type": "login",
-				"method": "web",
-				"url": "https://comix.st/@waf/challenge?return=/",
-				"key": "verifySt",
-				"title": "Verify comix.st",
-				"logoutTitle": "comix.st: verified ✓ (tap to reset)",
-				"refreshes": [
-					"content",
-					"listings"
-				]
-			},
-			{
-				"type": "login",
-				"method": "web",
-				"url": "https://comix.ws/@waf/challenge?return=/",
-				"key": "verifyWs",
-				"title": "Verify comix.ws",
-				"logoutTitle": "comix.ws: verified ✓ (tap to reset)",
-				"refreshes": [
-					"content",
-					"listings"
-				]
-			},
-			{
-				"type": "button",
-				"key": "syncHubMirrors",
-				"title": "Update Domain from mycomix.info",
-				"notification": "syncHubMirrors",
-				"refreshes": [
-					"content",
-					"listings"
+				"type": "page",
+				"key": "connectionPage",
+				"title": "Verification & Domains",
+				"inlineTitle": true,
+				"icon": {
+					"type": "system",
+					"name": "shield.lefthalf.filled",
+					"color": "blue"
+				},
+				"info": "Complete a security check if Comix requests one, or sync the latest official domain from mycomix.info.",
+				"items": [
+					{
+						"type": "group",
+						"title": "Security Verification",
+						"items": [
+							{
+								"type": "login",
+								"method": "web",
+								"url": "https://comix.li/@waf/challenge?return=/",
+								"key": "verify",
+								"title": "Verify comix.li",
+								"logoutTitle": "comix.li ✓ (Reset)",
+								"refreshes": [
+									"content",
+									"listings"
+								]
+							},
+							{
+								"type": "login",
+								"method": "web",
+								"url": "https://comix.st/@waf/challenge?return=/",
+								"key": "verifySt",
+								"title": "Verify comix.st",
+								"logoutTitle": "comix.st ✓ (Reset)",
+								"refreshes": [
+									"content",
+									"listings"
+								]
+							},
+							{
+								"type": "login",
+								"method": "web",
+								"url": "https://comix.ws/@waf/challenge?return=/",
+								"key": "verifyWs",
+								"title": "Verify comix.ws",
+								"logoutTitle": "comix.ws ✓ (Reset)",
+								"refreshes": [
+									"content",
+									"listings"
+								]
+							}
+						],
+						"footer": "Only open if Comix asks for a security check. Tap a verified mirror to reset."
+					},
+					{
+						"type": "group",
+						"title": "Domain Hub & Custom Mirror",
+						"items": [
+							{
+								"type": "button",
+								"key": "syncHubMirrors",
+								"title": "Update Domain from mycomix.info",
+								"notification": "syncHubMirrors",
+								"refreshes": [
+									"content",
+									"listings"
+								]
+							},
+							{
+								"type": "text",
+								"key": "customMirror",
+								"title": "Custom Domain",
+								"placeholder": "https://...",
+								"default": "",
+								"refreshes": [
+									"content",
+									"listings"
+								]
+							}
+						],
+						"footer": "Fetches active mirrors from mycomix.info. Leave Custom Domain empty to use the Mirror picker."
+					}
 				]
 			}
 		],
-		"footer": "Official active mirrors: comix.li, comix.st, comix.ws (comix.to was retired and auto-migrates to comix.li). Tap \"Update Domain from mycomix.info\" if Comix moves domains again, and only open Verify if Comix asks for a security check."
+		"footer": "Switch mirrors in one tap. Open Verification & Domains only if Comix asks for a check or moves domains."
 	},
 	{
 		"type": "group",
@@ -208,6 +236,12 @@
 				"type": "page",
 				"key": "defaultFiltersPage",
 				"title": "Default Content Filters",
+				"inlineTitle": true,
+				"icon": {
+					"type": "system",
+					"name": "line.3.horizontal.decrease",
+					"color": "indigo"
+				},
 				"items": [
 					{
 						"type": "group",

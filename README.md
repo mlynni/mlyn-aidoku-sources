@@ -25,7 +25,7 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 | Source | ID | Version | Languages | Min. Aidoku | Base URL | Notes |
 |---|---|---:|---|---:|---|---|
 | Atsumaru | `en.atsumaru` | `v14` | `en` | `0.7.1` | https://atsu.moe | Direct JSON API |
-| Comix | `en.comix` | `v43` | `en` | `0.8.4` | https://comix.li | Fast signed API (`SiteKey`/`SecureKey`, `x-enc` v3 binary deflate), auto domain migration via `mycomix.info`, parallel chapters & `/robots.txt` WebView fallback |
+| Comix | `en.comix` | `v44` | `en` | `0.8.4` | https://comix.li | Fast signed API (`SiteKey`/`SecureKey`, `x-enc` v3 binary deflate), auto domain migration via `mycomix.info`, parallel chapters & `/robots.txt` WebView fallback |
 | Kagane | `multi.kagane` | `v27` | 15 languages | `0.7.1` | https://kagane.moe | Multi-language manhwa & manga, Data Saver & reader challenge fix |
 | MANGA Plus | `multi.mangaplus` | `v7` | 9 languages | `0.7.2` | https://mangaplus.shueisha.co.jp | Official Shueisha releases, magazine labels & release-schedule status |
 | Mangaball | `multi.mangaball` | `v19` | 34 languages (incl. `uk`) | `0.7.1` | https://mangaball.net | Multi-CDN poster fallback & `.512.jpg` cover optimization |
@@ -35,7 +35,7 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 | Mangadotnet | `multi.mangadotnet` | `v13` | 43 languages (incl. `uk`) | `0.9.0` | https://mangadot.to | Aidoku 0.9.0+ variant |
 | MangaFire | `multi.mangafire` | `v11` | 7 languages | `0.7.1` | https://mangafire.to | Multi-language catalog |
 | Mangago | `en.mangago` | `v5` | `en` | `0.7.1` | https://www.mangago.me | 18+ / NSFW |
-| MangaKakalot | `en.mangakakalot` | `v6` | `en` | `0.7.1` | https://www.mangakakalot.gg | `mangabox` template |
+| MangaKakalot | `en.mangakakalot` | `v7` | `en` | `0.7.1` | https://www.mangakakalove.com | `mangabox` template |
 | MangaNato | `en.manganato` | `v8` | `en` | `0.7.1` | https://www.manganato.gg | `mangabox` template |
 | MangaNelo | `en.manganelo` | `v4` | `en` | `0.7.1` | https://www.nelomanga.net | `mangabox` template |
 | MangaPill | `en.mangapill` | `v4` | `en` | `0.7.1` | https://mangapill.com | Rust port from Mihon Kotlin source |

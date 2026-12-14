@@ -25,7 +25,7 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 | Джерело | ID | Версія | Мови | Мін. Aidoku | Базовий URL | Примітки |
 |---|---|---:|---|---:|---|---|
 | Atsumaru | `en.atsumaru` | `v14` | `en` | `0.7.1` | https://atsu.moe | Пряме JSON API |
-| Comix | `en.comix` | `v43` | `en` | `0.8.4` | https://comix.li | Швидкий підписаний API (`SiteKey`/`SecureKey`, `x-enc` v3 binary deflate), автооновлення домену через `mycomix.info` + легкий WebView (`/robots.txt`) фолбек |
+| Comix | `en.comix` | `v44` | `en` | `0.8.4` | https://comix.li | Швидкий підписаний API (`SiteKey`/`SecureKey`, `x-enc` v3 binary deflate), автооновлення домену через `mycomix.info` + легкий WebView (`/robots.txt`) фолбек |
 | Kagane | `multi.kagane` | `v27` | 15 мов | `0.7.1` | https://kagane.moe | Манхва та манґа, Data Saver і фікс рідера |
 | MANGA Plus | `multi.mangaplus` | `v7` | 9 мов | `0.7.2` | https://mangaplus.shueisha.co.jp | Офіційні релізи Shueisha, журнали та статус за розкладом |
 | Mangaball | `multi.mangaball` | `v19` | 34 мови (incl. `uk`) | `0.7.1` | https://mangaball.net | Мульти-CDN фолбек постерів і `.512.jpg` |
@@ -35,7 +35,7 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 | Mangadotnet | `multi.mangadotnet` | `v13` | 43 мови (incl. `uk`) | `0.9.0` | https://mangadot.to | Варіант під Aidoku 0.9.0+ |
 | MangaFire | `multi.mangafire` | `v11` | 7 мов | `0.7.1` | https://mangafire.to | Мультимовний каталог |
 | Mangago | `en.mangago` | `v5` | `en` | `0.7.1` | https://www.mangago.me | 18+ / NSFW |
-| MangaKakalot | `en.mangakakalot` | `v6` | `en` | `0.7.1` | https://www.mangakakalot.gg | Шаблон `mangabox` |
+| MangaKakalot | `en.mangakakalot` | `v7` | `en` | `0.7.1` | https://www.mangakakalove.com | Шаблон `mangabox` |
 | MangaNato | `en.manganato` | `v8` | `en` | `0.7.1` | https://www.manganato.gg | Шаблон `mangabox` |
 | MangaNelo | `en.manganelo` | `v4` | `en` | `0.7.1` | https://www.nelomanga.net | Шаблон `mangabox` |
 | MangaPill | `en.mangapill` | `v4` | `en` | `0.7.1` | https://mangapill.com | Порт на Rust із Mihon Kotlin |
