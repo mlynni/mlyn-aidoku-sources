@@ -189,9 +189,9 @@
 		{
 			"id": "multi.kagane",
 			"name": "Kagane",
-			"version": 27,
-			"iconURL": "icons/multi.kagane-v27.png",
-			"downloadURL": "sources/multi.kagane-v27.aix",
+			"version": 28,
+			"iconURL": "icons/multi.kagane-v28.png",
+			"downloadURL": "sources/multi.kagane-v28.aix",
 			"languages": [
 				"en",
 				"es",
@@ -211,7 +211,7 @@
 			],
 			"contentRating": 1,
 			"baseURL": "",
-			"minAppVersion": "0.7.1"
+			"minAppVersion": "0.8.4"
 		},
 		{
 			"id": "multi.mangaball",
