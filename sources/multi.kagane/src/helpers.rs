@@ -1,5 +1,5 @@
 use aidoku::{
-	ContentRating, MangaPageResult, MangaStatus, Result, Viewer,
+	ContentRating, HashMap, MangaPageResult, MangaStatus, Result, Viewer,
 	alloc::{
 		format,
 		string::{String, ToString},
@@ -8,8 +8,9 @@ use aidoku::{
 	},
 	helpers::uri::encode_uri_component,
 	imports::{
-		defaults::defaults_get,
+		defaults::{DefaultValue, defaults_get, defaults_set},
 		net::{Request, RequestError, Response},
+		std::current_date,
 	},
 	prelude::*,
 };
@@ -20,6 +21,15 @@ use crate::models::{
 
 const MIRRORS: [&str; 2] = ["https://kagane.moe", "https://kagane.org"];
 
+pub const VERIFY_MOE_KEY: &str = "verifyMoe";
+pub const VERIFY_ORG_KEY: &str = "verifyOrg";
+const CF_CLEARANCE_MOE_KEY: &str = "cfClearanceMoe";
+const CF_CLEARANCE_ORG_KEY: &str = "cfClearanceOrg";
+const CF_WARMED_HOST_KEY: &str = "cfWarmedHost";
+const CF_WARMED_AT_KEY: &str = "cfWarmedAt";
+const CF_WARM_TTL_SECS: i64 = 300;
+const CF_VERIFY_MSG: &str = "Cloudflare verification required. Open Kagane -> Settings -> Verification, verify the active mirror, and retry.";
+
 /// The mirror picked in the app; the first url in source.json until one is.
 pub fn base_url() -> String {
 	defaults_get::<String>("url")
@@ -29,6 +39,140 @@ pub fn base_url() -> String {
 
 pub fn api_base() -> String {
 	format!("{}/api/v2", base_url())
+}
+
+pub fn mirror_url_for_verify_key(key: &str) -> Option<&'static str> {
+	match key {
+		VERIFY_MOE_KEY => Some("https://kagane.moe"),
+		VERIFY_ORG_KEY => Some("https://kagane.org"),
+		_ => None,
+	}
+}
+
+fn keys_for_mirror(url: &str) -> (&'static str, &'static str) {
+	if url.contains("kagane.org") {
+		(VERIFY_ORG_KEY, CF_CLEARANCE_ORG_KEY)
+	} else {
+		(VERIFY_MOE_KEY, CF_CLEARANCE_MOE_KEY)
+	}
+}
+
+pub fn extract_cf_clearance(cookies: &HashMap<String, String>) -> Option<String> {
+	cookies
+		.iter()
+		.find(|(name, value)| name.eq_ignore_ascii_case("cf_clearance") && !value.trim().is_empty())
+		.map(|(_, value)| String::from(value.trim()))
+}
+
+fn is_warm_entry(saved_host: Option<&str>, saved_at: Option<i64>, active_host: &str, now: i64) -> bool {
+	let Some(at) = saved_at else {
+		return false;
+	};
+	saved_host == Some(active_host) && (now - at) >= 0 && (now - at) < CF_WARM_TTL_SECS
+}
+
+pub fn cf_clearance_for(url: &str) -> Option<String> {
+	let (verify_key, clearance_key) = keys_for_mirror(url);
+	let verified = defaults_get::<String>(verify_key).is_some_and(|v| !v.trim().is_empty());
+	if !verified {
+		return None;
+	}
+	defaults_get::<String>(clearance_key).filter(|token| !token.trim().is_empty())
+}
+
+pub fn set_cf_clearance_for(url: &str, token: &str) {
+	let (_, clearance_key) = keys_for_mirror(url);
+	let trimmed = token.trim();
+	if trimmed.is_empty() {
+		defaults_set(clearance_key, DefaultValue::Null);
+		return;
+	}
+	defaults_set(clearance_key, DefaultValue::String(trimmed.into()));
+	mark_session_ok_for(url);
+}
+
+pub fn clear_cf_state_for(url: &str) {
+	let (verify_key, clearance_key) = keys_for_mirror(url);
+	defaults_set(CF_WARMED_AT_KEY, DefaultValue::Null);
+	defaults_set(CF_WARMED_HOST_KEY, DefaultValue::Null);
+	defaults_set(clearance_key, DefaultValue::Null);
+	defaults_set(verify_key, DefaultValue::Null);
+}
+
+pub fn mark_session_ok() {
+	mark_session_ok_for(&base_url());
+}
+
+pub fn mark_session_ok_for(url: &str) {
+	defaults_set(CF_WARMED_HOST_KEY, DefaultValue::String(String::from(url)));
+	defaults_set(CF_WARMED_AT_KEY, DefaultValue::String(current_date().to_string()));
+}
+
+pub fn is_session_warm() -> bool {
+	let active = base_url();
+	let saved_host = defaults_get::<String>(CF_WARMED_HOST_KEY);
+	let saved_at = defaults_get::<String>(CF_WARMED_AT_KEY).and_then(|s| s.parse::<i64>().ok());
+	is_warm_entry(saved_host.as_deref(), saved_at, &active, current_date())
+}
+
+pub fn with_cf_cookie(req: Request, url: &str) -> Request {
+	match cf_clearance_for(url) {
+		Some(token) => req.header("Cookie", &format!("cf_clearance={token}")),
+		None => req,
+	}
+}
+
+/// Validates an HTTP status code from Kagane, clearing stale CF state on 403/503.
+pub fn check_api_status(status: i32, base: &str) -> Result<()> {
+	if status == 403 || status == 503 {
+		clear_cf_state_for(base);
+		bail!("{CF_VERIFY_MSG}");
+	}
+	if status >= 500 {
+		bail!("Kagane server error (HTTP {status}). The site may be temporarily down.");
+	}
+	if status < 0 || status >= 400 {
+		bail!("Kagane returned HTTP {status}.");
+	}
+	Ok(())
+}
+
+/// Ensures at most one sequential GET / warmup precedes any parallel or POST API calls
+/// so Aidoku never opens stacked 0px Cloudflare popups on /api/v2/* endpoints.
+pub fn ensure_cf_ready() -> Result<()> {
+	if is_session_warm() {
+		return Ok(());
+	}
+	let base = base_url();
+	let req = with_cf_cookie(
+		Request::get(format!("{base}/"))?
+			.header(
+				"Accept",
+				"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+			)
+			.header("Referer", &format!("{base}/")),
+		&base,
+	);
+	let resp = match req.send() {
+		Ok(resp) => resp,
+		Err(_) => {
+			clear_cf_state_for(&base);
+			bail!("{CF_VERIFY_MSG}");
+		}
+	};
+	let status = resp.status_code();
+	if (200..400).contains(&status) {
+		mark_session_ok_for(&base);
+		return Ok(());
+	}
+	if status == 403 || status == 503 {
+		clear_cf_state_for(&base);
+		bail!("{CF_VERIFY_MSG}");
+	}
+	if status >= 500 {
+		bail!("Kagane server error (HTTP {status}). The site may be temporarily down.");
+	}
+	bail!("Kagane returned HTTP {status}.");
 }
 
 /// Sort field by the position of the option in `res/filters.json`, as the site lists them.
@@ -97,15 +241,18 @@ pub fn scanlator(source: &UploadSource) -> String {
 
 /// One search page, with the upload sources fetched alongside when titles name them.
 pub fn search_page(url: &str, body: String) -> Result<MangaPageResult> {
+	ensure_cf_ready()?;
 	let mut requests = vec![api_post(url, body)?];
 	if show_source() {
 		requests.push(sources_request()?);
 	}
 	let mut responses = Request::send_all(requests).into_iter();
-	let page: SearchResponse = responses
+	let resp = responses
 		.next()
-		.ok_or_else(|| error!("Kagane sent no response"))??
-		.get_json_owned()?;
+		.ok_or_else(|| error!("Kagane sent no response"))??;
+	check_api_status(resp.status_code(), &base_url())?;
+	let page: SearchResponse = resp.get_json_owned()?;
+	mark_session_ok();
 	let sources = parse_sources(responses.next());
 	Ok(MangaPageResult {
 		has_next_page: !page.last,
@@ -123,25 +270,39 @@ pub fn parse_sources(
 	response: Option<core::result::Result<Response, RequestError>>,
 ) -> Vec<UploadSource> {
 	response
-		.and_then(|response| response.ok()?.get_json_owned::<SourceList>().ok())
+		.and_then(|response| {
+			let resp = response.ok()?;
+			if resp.status_code() >= 400 {
+				return None;
+			}
+			resp.get_json_owned::<SourceList>().ok()
+		})
 		.map(|list| list.sources)
 		.unwrap_or_default()
 }
 
 pub fn api_get(url: &str) -> Result<Request> {
-	Ok(Request::get(url)?
-		.header("Accept", "application/json")
-		.header("Origin", &base_url())
-		.header("Referer", &format!("{}/", base_url())))
+	let base = base_url();
+	Ok(with_cf_cookie(
+		Request::get(url)?
+			.header("Accept", "application/json")
+			.header("Origin", &base)
+			.header("Referer", &format!("{base}/")),
+		&base,
+	))
 }
 
 pub fn api_post(url: &str, body: String) -> Result<Request> {
-	Ok(Request::post(url)?
-		.header("Accept", "application/json")
-		.header("Content-Type", "application/json")
-		.header("Origin", &base_url())
-		.header("Referer", &format!("{}/", base_url()))
-		.body(body))
+	let base = base_url();
+	Ok(with_cf_cookie(
+		Request::post(url)?
+			.header("Accept", "application/json")
+			.header("Content-Type", "application/json")
+			.header("Origin", &base)
+			.header("Referer", &format!("{base}/"))
+			.body(body),
+		&base,
+	))
 }
 
 /// The content languages to request from the API. Reads the app's built-in
@@ -390,11 +551,15 @@ fn single_match(candidates: Vec<(String, String)>, name: &str) -> Result<String>
 }
 
 pub fn staff_id(name: &str) -> Result<String> {
-	let results: StaffResults = api_post(
+	ensure_cf_ready()?;
+	let resp = api_post(
 		&format!("{}/search/staff?size=8", api_base()),
 		serde_json::json!({ "name": name }).to_string(),
 	)?
-	.json_owned()?;
+	.send()?;
+	check_api_status(resp.status_code(), &base_url())?;
+	let results: StaffResults = resp.get_json_owned()?;
+	mark_session_ok();
 	single_match(
 		results
 			.content
@@ -406,12 +571,16 @@ pub fn staff_id(name: &str) -> Result<String> {
 }
 
 pub fn group_id(name: &str) -> Result<String> {
-	let results: GroupResults = api_get(&format!(
+	ensure_cf_ready()?;
+	let resp = api_get(&format!(
 		"{}/groups/search?q={}&limit=8",
 		api_base(),
 		encode_uri_component(name)
 	))?
-	.json_owned()?;
+	.send()?;
+	check_api_status(resp.status_code(), &base_url())?;
+	let results: GroupResults = resp.get_json_owned()?;
+	mark_session_ok();
 	single_match(
 		results
 			.items
@@ -424,7 +593,11 @@ pub fn group_id(name: &str) -> Result<String> {
 
 /// Comma-separated tag names, a leading `-` excluding one, as included and excluded ids.
 pub fn tag_ids(input: &str) -> Result<(Vec<String>, Vec<String>)> {
-	let tags: Vec<TagEntry> = api_get(&format!("{}/tags/list", api_base()))?.json_owned()?;
+	ensure_cf_ready()?;
+	let resp = api_get(&format!("{}/tags/list", api_base()))?.send()?;
+	check_api_status(resp.status_code(), &base_url())?;
+	let tags: Vec<TagEntry> = resp.get_json_owned()?;
+	mark_session_ok();
 	let mut included = Vec::new();
 	let mut excluded = Vec::new();
 	for name in input
@@ -447,4 +620,75 @@ pub fn tag_ids(input: &str) -> Result<(Vec<String>, Vec<String>)> {
 		}
 	}
 	Ok((included, excluded))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn verify_keys_map_to_expected_mirrors() {
+		assert_eq!(
+			mirror_url_for_verify_key(VERIFY_MOE_KEY),
+			Some("https://kagane.moe")
+		);
+		assert_eq!(
+			mirror_url_for_verify_key(VERIFY_ORG_KEY),
+			Some("https://kagane.org")
+		);
+		assert_eq!(mirror_url_for_verify_key("other"), None);
+		assert_eq!(
+			keys_for_mirror("https://kagane.moe/series/123"),
+			(VERIFY_MOE_KEY, CF_CLEARANCE_MOE_KEY)
+		);
+		assert_eq!(
+			keys_for_mirror("https://kagane.org"),
+			(VERIFY_ORG_KEY, CF_CLEARANCE_ORG_KEY)
+		);
+	}
+
+	#[test]
+	fn extracts_cf_clearance_case_insensitively() {
+		let mut cookies = HashMap::new();
+		cookies.insert(String::from("other"), String::from("123"));
+		assert_eq!(extract_cf_clearance(&cookies), None);
+
+		cookies.insert(String::from("CF_Clearance"), String::from("  tok_abc  "));
+		assert_eq!(
+			extract_cf_clearance(&cookies),
+			Some(String::from("tok_abc"))
+		);
+
+		let mut empty = HashMap::new();
+		empty.insert(String::from("cf_clearance"), String::from("   "));
+		assert_eq!(extract_cf_clearance(&empty), None);
+	}
+
+	#[test]
+	fn session_warm_ttl_checks_host_and_window() {
+		assert!(is_warm_entry(
+			Some("https://kagane.moe"),
+			Some(1_000),
+			"https://kagane.moe",
+			1_299
+		));
+		assert!(!is_warm_entry(
+			Some("https://kagane.moe"),
+			Some(1_000),
+			"https://kagane.moe",
+			1_300
+		));
+		assert!(!is_warm_entry(
+			Some("https://kagane.org"),
+			Some(1_100),
+			"https://kagane.moe",
+			1_200
+		));
+		assert!(!is_warm_entry(
+			Some("https://kagane.moe"),
+			None,
+			"https://kagane.moe",
+			1_200
+		));
+	}
 }

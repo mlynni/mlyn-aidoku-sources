@@ -1,6 +1,52 @@
 [
 	{
 		"type": "group",
+		"title": "Connection",
+		"items": [
+			{
+				"type": "page",
+				"key": "verificationPage",
+				"title": "Verification",
+				"inlineTitle": true,
+				"icon": {
+					"type": "system",
+					"name": "shield.lefthalf.filled",
+					"color": "blue"
+				},
+				"info": "Complete Cloudflare verification in a full-screen browser if Kagane asks for a security check.",
+				"items": [
+					{
+						"type": "group",
+						"title": "Security Verification",
+						"items": [
+							{
+								"type": "login",
+								"method": "web",
+								"url": "https://kagane.moe/",
+								"key": "verifyMoe",
+								"title": "Verify kagane.moe",
+								"logoutTitle": "kagane.moe ✓ (Reset)",
+								"refreshes": ["content", "listings", "filters"]
+							},
+							{
+								"type": "login",
+								"method": "web",
+								"url": "https://kagane.org/",
+								"key": "verifyOrg",
+								"title": "Verify kagane.org",
+								"logoutTitle": "kagane.org ✓ (Reset)",
+								"refreshes": ["content", "listings", "filters"]
+							}
+						],
+						"footer": "Opens Kagane in a normal full-width browser to pass Cloudflare cleanly without squished popups. Tap a verified mirror to reset."
+					}
+				]
+			}
+		],
+		"footer": "If Kagane asks for a Cloudflare check, open Verification once to pass it cleanly."
+	},
+	{
+		"type": "group",
 		"title": "Content",
 		"items": [
 			{

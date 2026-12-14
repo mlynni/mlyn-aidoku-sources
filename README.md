@@ -26,7 +26,7 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 |---|---|---:|---|---:|---|---|
 | Atsumaru | `en.atsumaru` | `v14` | `en` | `0.7.1` | https://atsu.moe | Direct JSON API |
 | Comix | `en.comix` | `v44` | `en` | `0.8.4` | https://comix.li | Fast signed API (`SiteKey`/`SecureKey`, `x-enc` v3 binary deflate), auto domain migration via `mycomix.info`, parallel chapters & `/robots.txt` WebView fallback |
-| Kagane | `multi.kagane` | `v27` | 15 languages | `0.7.1` | https://kagane.moe | Multi-language manhwa & manga, Data Saver & reader challenge fix |
+| Kagane | `multi.kagane` | `v28` | 15 languages | `0.8.4` | https://kagane.moe | Multi-language manhwa & manga, Data Saver, CF warmup & full-width Verification |
 | MANGA Plus | `multi.mangaplus` | `v7` | 9 languages | `0.7.2` | https://mangaplus.shueisha.co.jp | Official Shueisha releases, magazine labels & release-schedule status |
 | Mangaball | `multi.mangaball` | `v19` | 34 languages (incl. `uk`) | `0.7.1` | https://mangaball.net | Multi-CDN poster fallback & `.512.jpg` cover optimization |
 | MangaBat | `en.mangabat` | `v9` | `en` | `0.7.1` | https://www.mangabats.com | `mangabox` template |

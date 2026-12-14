@@ -2,9 +2,9 @@
 
 use aidoku::{
 	BaseUrlProvider, Chapter, DeepLinkHandler, DeepLinkResult, DynamicFilters, Filter, FilterValue,
-	Home, HomeComponent, HomeComponentValue, HomeLayout, HomePartialResult, ImageRequestProvider,
-	Listing, ListingKind, ListingProvider, Manga, MangaPageResult, MultiSelectFilter, Page,
-	PageContent, PageContext, Result, Source,
+	HashMap, Home, HomeComponent, HomeComponentValue, HomeLayout, HomePartialResult,
+	ImageRequestProvider, Listing, ListingKind, ListingProvider, Manga, MangaPageResult,
+	MultiSelectFilter, Page, PageContent, PageContext, Result, Source, WebLoginHandler,
 	alloc::{format, string::String, vec, vec::Vec},
 	imports::{
 		net::{Request, TimeUnit, set_rate_limit},
@@ -107,8 +107,10 @@ impl Source for Kagane {
 		needs_details: bool,
 		needs_chapters: bool,
 	) -> Result<Manga> {
+		ensure_cf_ready()?;
 		// Chapters are credited to the series' source, so they need its details and the list
 		// of sources too.
+		let base = base_url();
 		let mut requests = vec![api_get(&format!("{}/series/{}", api_base(), manga.key))?];
 		if needs_chapters {
 			requests.push(api_get(&format!(
@@ -127,12 +129,17 @@ impl Source for Kagane {
 				.next()
 				.ok_or_else(|| error!("Kagane sent no response"))
 		};
-		let det: SeriesDetail = next()??.get_json_owned()?;
+		let det_resp = next()??;
+		check_api_status(det_resp.status_code(), &base)?;
+		let det: SeriesDetail = det_resp.get_json_owned()?;
 		let index: Option<BookIndex> = if needs_chapters {
-			Some(next()??.get_json_owned()?)
+			let idx_resp = next()??;
+			check_api_status(idx_resp.status_code(), &base)?;
+			Some(idx_resp.get_json_owned()?)
 		} else {
 			None
 		};
+		mark_session_ok();
 		let sources = parse_sources(responses.next());
 
 		if needs_details {
@@ -213,22 +220,35 @@ impl Source for Kagane {
 	}
 
 	fn get_page_list(&self, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
+		ensure_cf_ready()?;
+		let base = base_url();
+
 		// Step 1: obtain a short-lived integrity token
-		let integrity: IntegrityResponse = Request::post(format!("{}/api/integrity", base_url()))?
-			.header("Content-Type", "application/json")
-			.header("Origin", &base_url())
-			.header("Referer", &format!("{}/", base_url()))
-			.body(String::new())
-			.json_owned()?;
+		let integrity_resp = with_cf_cookie(
+			Request::post(format!("{base}/api/integrity"))?
+				.header("Content-Type", "application/json")
+				.header("Origin", &base)
+				.header("Referer", &format!("{base}/"))
+				.body(String::new()),
+			&base,
+		)
+		.send()?;
+		check_api_status(integrity_resp.status_code(), &base)?;
+		let integrity: IntegrityResponse = integrity_resp.get_json_owned()?;
 
 		// Step 2: exchange the integrity token for an access token + page manifest
-		let challenge: ChallengeResponse =
+		let challenge_resp = with_cf_cookie(
 			Request::post(format!("{}/books/{}?intent=Read", api_base(), chapter.key))?
-				.header("Origin", &base_url())
-				.header("Referer", &format!("{}/", base_url()))
+				.header("Origin", &base)
+				.header("Referer", &format!("{base}/"))
 				.header("x-integrity-token", &integrity.token)
-				.body(String::new())
-				.json_owned()?;
+				.body(String::new()),
+			&base,
+		)
+		.send()?;
+		check_api_status(challenge_resp.status_code(), &base)?;
+		let challenge: ChallengeResponse = challenge_resp.get_json_owned()?;
+		mark_session_ok();
 
 		let cache_url = challenge.cache_url;
 		let token = challenge.access_token;
@@ -295,6 +315,8 @@ const SECTIONS: [(&str, &str, Layout); 3] = [
 
 impl Home for Kagane {
 	fn get_home(&self) -> Result<HomeLayout> {
+		ensure_cf_ready()?;
+
 		// The layout goes out first so the page shows while the sections load.
 		send_partial_result(&HomePartialResult::Layout(HomeLayout {
 			components: SECTIONS
@@ -327,13 +349,21 @@ impl Home for Kagane {
 			Vec::new()
 		};
 
+		let base = base_url();
+		let mut any_ok = false;
 		for ((title, _, layout), response) in SECTIONS.into_iter().zip(responses) {
-			let Ok(page) = response
-				.map_err(Into::into)
-				.and_then(|response| response.get_json_owned::<SearchResponse>())
-			else {
+			let Ok(resp) = response else {
 				continue;
 			};
+			let status = resp.status_code();
+			if status == 403 || status == 503 {
+				clear_cf_state_for(&base);
+				continue;
+			}
+			let Ok(page) = resp.get_json_owned::<SearchResponse>() else {
+				continue;
+			};
+			any_ok = true;
 			let items = page.content.into_iter();
 			let listing = Some(Listing {
 				id: String::from(title),
@@ -363,6 +393,9 @@ impl Home for Kagane {
 				value,
 			}));
 		}
+		if any_ok {
+			mark_session_ok();
+		}
 
 		Ok(HomeLayout::default())
 	}
@@ -371,7 +404,24 @@ impl Home for Kagane {
 impl DynamicFilters for Kagane {
 	// Sources come from the site, which adds them as it goes.
 	fn get_dynamic_filters(&self) -> Result<Vec<Filter>> {
-		let mut list: SourceList = sources_request()?.json_owned()?;
+		if ensure_cf_ready().is_err() {
+			return Ok(Vec::new());
+		}
+		let Ok(resp) = sources_request()?.send() else {
+			return Ok(Vec::new());
+		};
+		let status = resp.status_code();
+		if status == 403 || status == 503 {
+			clear_cf_state_for(&base_url());
+			return Ok(Vec::new());
+		}
+		if status < 0 || status >= 400 {
+			return Ok(Vec::new());
+		}
+		let Ok(mut list) = resp.get_json_owned::<SourceList>() else {
+			return Ok(Vec::new());
+		};
+		mark_session_ok();
 		list.sources.sort_by(|a, b| a.title.cmp(&b.title));
 		let (ids, options) = list
 			.sources
@@ -425,15 +475,32 @@ impl DeepLinkHandler for Kagane {
 
 impl ImageRequestProvider for Kagane {
 	fn get_image_request(&self, url: String, _context: Option<PageContext>) -> Result<Request> {
-		Ok(Request::get(url)?
-			.header("Origin", &base_url())
-			.header("Referer", &format!("{}/", base_url())))
+		let base = base_url();
+		Ok(with_cf_cookie(
+			Request::get(url)?
+				.header("Origin", &base)
+				.header("Referer", &format!("{base}/")),
+			&base,
+		))
 	}
 }
 
 impl BaseUrlProvider for Kagane {
 	fn get_base_url(&self) -> Result<String> {
 		Ok(base_url())
+	}
+}
+
+impl WebLoginHandler for Kagane {
+	fn handle_web_login(&self, key: String, cookies: HashMap<String, String>) -> Result<bool> {
+		let Some(mirror_url) = mirror_url_for_verify_key(&key) else {
+			return Ok(false);
+		};
+		let Some(token) = extract_cf_clearance(&cookies) else {
+			return Ok(false);
+		};
+		set_cf_clearance_for(mirror_url, &token);
+		Ok(true)
 	}
 }
 
@@ -444,5 +511,6 @@ register_source!(
 	DynamicFilters,
 	DeepLinkHandler,
 	ImageRequestProvider,
-	BaseUrlProvider
+	BaseUrlProvider,
+	WebLoginHandler
 );

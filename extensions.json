@@ -164,7 +164,7 @@
 			"name": "Kagane",
 			"mihonPath": "src/all/kagane",
 			"aidokuPath": "sources/multi.kagane",
-			"version": 27,
+			"version": 28,
 			"languages": [
 				"en",
 				"es",
@@ -184,13 +184,14 @@
 			],
 			"contentRating": 1,
 			"baseURL": "https://kagane.moe",
-			"minAppVersion": "0.7.1",
-			"packageFile": "multi.kagane-v27.aix",
-			"iconFile": "multi.kagane-v27.png",
+			"minAppVersion": "0.8.4",
+			"packageFile": "multi.kagane-v28.aix",
+			"iconFile": "multi.kagane-v28.png",
 			"status": "ready",
 			"lastMihonCommit": "3a59f85357ad901be3c1ff16bba5c0196a836051",
 			"lastAidokuCommit": "3d303f4834adcf4a936688fa49285f3f5b293436",
-			"autoSync": false
+			"autoSync": false,
+			"customRust": true
 		},
 		{
 			"id": "multi.mangaplus",
