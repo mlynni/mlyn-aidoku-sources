@@ -24,7 +24,7 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 
 | Джерело | ID | Версія | Мови | Мін. Aidoku | Базовий URL | Примітки |
 |---|---|---:|---|---:|---|---|
-| Atsumaru | `en.atsumaru` | `v14` | `en` | `0.7.1` | https://atsu.moe | Пряме JSON API |
+| Atsumaru | `en.atsumaru` | `v15` | `en` | `0.7.1` | https://atsu.moe | Пряме JSON API (`-large.webp` обкладинки) |
 | Comix | `en.comix` | `v44` | `en` | `0.8.4` | https://comix.li | Швидкий підписаний API (`SiteKey`/`SecureKey`, `x-enc` v3 binary deflate), автооновлення домену через `mycomix.info` + легкий WebView (`/robots.txt`) фолбек |
 | Kagane | `multi.kagane` | `v28` | 15 мов | `0.8.4` | https://kagane.moe | Манхва та манґа, Data Saver, CF warmup і повноекранна верифікація |
 | MANGA Plus | `multi.mangaplus` | `v7` | 9 мов | `0.7.2` | https://mangaplus.shueisha.co.jp | Офіційні релізи Shueisha, журнали та статус за розкладом |

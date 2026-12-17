@@ -63,13 +63,23 @@ fn static_path(path: &str) -> &str {
 	path.strip_prefix("static/").unwrap_or(path)
 }
 
-// Every cover size has a webp copy beside the avif one.
+fn strip_width_suffix(stem: &str) -> Option<&str> {
+	let (base, width) = stem.rsplit_once("-w")?;
+	(!base.is_empty() && !width.is_empty() && width.bytes().all(|b| b.is_ascii_digit()))
+		.then_some(base)
+}
+
+// Only the `-large` poster variant has a `.webp` sibling on `cdn.atsu.moe`
+// (`-w360.webp` / `-w240.webp` return HTTP 404).
 pub fn cover_url(path: &str) -> String {
 	let path = static_path(path);
-	match path.strip_suffix(".avif") {
-		Some(stem) => format!("{CDN_URL}/{stem}.webp"),
-		None => format!("{CDN_URL}/{path}"),
+	if let Some(stem) = path.strip_suffix(".avif") {
+		if let Some(base) = strip_width_suffix(stem) {
+			return format!("{CDN_URL}/{base}-large.webp");
+		}
+		return format!("{CDN_URL}/{stem}.webp");
 	}
+	format!("{CDN_URL}/{path}")
 }
 
 pub fn page_url(path: &str) -> String {
@@ -257,5 +267,34 @@ pub fn feed_allows(kind: Option<&str>, medium: Option<&str>, types: &[String]) -
 	} else {
 		// Home feeds corrected the spelling used by existing type preferences.
 		kind.is_some_and(|kind| allows(types, if kind == "Manhwa" { "Manwha" } else { kind }))
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::cover_url;
+
+	#[test]
+	fn cover_url_maps_width_avif_to_large_webp() {
+		assert_eq!(
+			cover_url("posters/PpYZrYu1LUs0GVYT-w360.avif"),
+			"https://cdn.atsu.moe/static/posters/PpYZrYu1LUs0GVYT-large.webp"
+		);
+		assert_eq!(
+			cover_url("/static/posters/N3HO30V76uWZV9iG-w240.avif"),
+			"https://cdn.atsu.moe/static/posters/N3HO30V76uWZV9iG-large.webp"
+		);
+		assert_eq!(
+			cover_url("posters/PpYZrYu1LUs0GVYT-large.avif"),
+			"https://cdn.atsu.moe/static/posters/PpYZrYu1LUs0GVYT-large.webp"
+		);
+		assert_eq!(
+			cover_url("posters/PpYZrYu1LUs0GVYT.jpg"),
+			"https://cdn.atsu.moe/static/posters/PpYZrYu1LUs0GVYT.jpg"
+		);
+		assert_eq!(
+			cover_url("posters/custom.avif"),
+			"https://cdn.atsu.moe/static/posters/custom.webp"
+		);
 	}
 }

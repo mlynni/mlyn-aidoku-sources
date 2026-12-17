@@ -39,7 +39,8 @@ impl FeedItem {
 		Manga {
 			title: display_title(self.title, self.medium.as_deref(), label_novels),
 			cover: self
-				.medium_image
+				.large_image
+				.or(self.medium_image)
 				.or(self.image)
 				.map(|path| cover_url(&path)),
 			// Feeds omit finer content ratings.
