@@ -293,6 +293,57 @@ pub fn format_score(avg: f64, count: Option<i64>) -> String {
 	}
 }
 
+pub fn chapter_group_label(ch: &HarvestedChapter) -> Option<&str> {
+	let name = ch
+		.group
+		.as_ref()
+		.map(|g| g.name.trim())
+		.filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("unknown"));
+	if let Some(name) = name {
+		Some(name)
+	} else if ch.group.as_ref().is_some_and(|g| g.is_official) {
+		Some("Official")
+	} else {
+		None
+	}
+}
+
+pub fn is_chapter_blacklisted(ch: &HarvestedChapter, blacklist: &[String]) -> bool {
+	if blacklist.is_empty() {
+		return false;
+	}
+	ch.group.as_ref().is_some_and(|g| {
+		let name_lower = g.name.trim().to_ascii_lowercase();
+		let id_str = g.id.map(|id| id.to_string()).unwrap_or_default();
+		blacklist
+			.iter()
+			.any(|b| b == &name_lower || (!id_str.is_empty() && b == &id_str))
+	})
+}
+
+pub fn sort_fallback_chapters(
+	chapters: &mut [HarvestedChapter],
+	preferred_group: Option<&str>,
+) {
+	let preferred = preferred_group.map(str::trim).filter(|s| !s.is_empty());
+	chapters.sort_by(|a, b| {
+		if let Some(pref) = preferred {
+			let a_pref = chapter_group_label(a).is_some_and(|g| g.eq_ignore_ascii_case(pref));
+			let b_pref = chapter_group_label(b).is_some_and(|g| g.eq_ignore_ascii_case(pref));
+			if a_pref != b_pref {
+				return b_pref.cmp(&a_pref);
+			}
+		}
+		if a.id == b.id && is_official_like(a) == is_official_like(b) && a.votes == b.votes {
+			core::cmp::Ordering::Equal
+		} else if is_better_chapter(a, b) {
+			core::cmp::Ordering::Less
+		} else {
+			core::cmp::Ordering::Greater
+		}
+	});
+}
+
 fn is_official_like(ch: &HarvestedChapter) -> bool {
 	ch.group.as_ref().is_some_and(|g| {
 		g.is_official || g.id == Some(10702) || g.name.eq_ignore_ascii_case("official")
@@ -361,5 +412,38 @@ mod tests {
 		let live = r#"<html><head><script type="module" src="/assets/build/35595e/dist/main-abc.js"></script></head><body><script id="initial-data">{}</script></body></html>"#;
 		assert!(is_domain_move_html(moved));
 		assert!(!is_domain_move_html(live));
+	}
+
+	fn make_chapter(id: i64, name: &str, votes: i64, is_official: bool) -> HarvestedChapter {
+		HarvestedChapter {
+			id,
+			number: 10.0,
+			volume: None,
+			url: String::new(),
+			text: String::new(),
+			name: None,
+			votes,
+			group: Some(crate::models::HarvestedGroup {
+				id: None,
+				name: name.into(),
+				is_official,
+			}),
+		}
+	}
+
+	#[test]
+	fn fallback_sorting_prioritizes_preferred_group_then_quality() {
+		let mut list = vec![
+			make_chapter(1, "Group B", 50, false),
+			make_chapter(2, "Official", 1, true),
+			make_chapter(3, "Group A", 10, false),
+		];
+		sort_fallback_chapters(&mut list, Some("group a"));
+		let ids: Vec<i64> = list.iter().map(|c| c.id).collect();
+		assert_eq!(ids, vec![3, 2, 1]);
+
+		sort_fallback_chapters(&mut list, None);
+		let ids_no_pref: Vec<i64> = list.iter().map(|c| c.id).collect();
+		assert_eq!(ids_no_pref, vec![2, 1, 3]);
 	}
 }

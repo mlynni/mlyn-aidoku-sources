@@ -51,18 +51,10 @@ fn parse_chapter_list(
 	let deduplicate = settings::dedup_chapters();
 	let blacklist = settings::scanlator_blacklist();
 
-	let filtered = chapters_res.chapters.into_iter().filter(|ch| {
-		if blacklist.is_empty() {
-			return true;
-		}
-		!ch.group.as_ref().is_some_and(|g| {
-			let name_lower = g.name.trim().to_ascii_lowercase();
-			let id_str = g.id.map(|id| id.to_string()).unwrap_or_default();
-			blacklist
-				.iter()
-				.any(|b| b == &name_lower || (!id_str.is_empty() && b == &id_str))
-		})
-	});
+	let filtered = chapters_res
+		.chapters
+		.into_iter()
+		.filter(|ch| !helpers::is_chapter_blacklisted(ch, &blacklist));
 
 	let selected: Vec<HarvestedChapter> = if deduplicate {
 		let mut map: HashMap<String, HarvestedChapter> = HashMap::new();
@@ -219,6 +211,138 @@ fn fetch_chapters_api(
 	}
 
 	Ok(all)
+}
+
+const MAX_CHAPTER_FALLBACKS: usize = 3;
+
+fn try_signed_chapter_pages(
+	base_url: &str,
+	chapter_key: &str,
+	referer_path: &str,
+) -> Result<Option<Vec<Page>>> {
+	let chapter_api_path = format!("/chapters/{chapter_key}");
+	let chapter_api_params = [("v".into(), "0".into()), ("w".into(), "0".into())];
+
+	if let Ok(res) = web::call_signed_api::<ApiResponse<ChapterPagesResult>>(
+		base_url,
+		&chapter_api_path,
+		&chapter_api_params,
+		referer_path,
+	) && !res.result.pages.items.is_empty()
+	{
+		return Ok(Some(map_api_pages(res.result.pages)));
+	}
+
+	match web::call_signed_api_in_webview::<ApiResponse<ChapterPagesResult>>(
+		base_url,
+		&chapter_api_path,
+		&chapter_api_params,
+	) {
+		Ok(res) if !res.result.pages.items.is_empty() => Ok(Some(map_api_pages(res.result.pages))),
+		Err(e) if web::is_waf_error(&e) => Err(e),
+		_ => Ok(None),
+	}
+}
+
+fn try_fallback_chapter_pages(
+	base_url: &str,
+	manga: &Manga,
+	chapter: &Chapter,
+	referer_path: &str,
+) -> Result<Option<Vec<Page>>> {
+	let chapter_num = match chapter.chapter_number {
+		Some(n) => Some(n),
+		None => match fetch_chapters_api(base_url, &manga.key, referer_path) {
+			Ok(list) => list
+				.into_iter()
+				.find(|c| c.id.to_string() == chapter.key)
+				.map(|c| c.number),
+			Err(web::ApiError::CaptchaRequired) => {
+				fetch_chapters_in_webview_or_err(base_url, &manga.key)?
+					.into_iter()
+					.find(|c| c.id.to_string() == chapter.key)
+					.map(|c| c.number)
+			}
+			Err(_) => None,
+		},
+	};
+	let Some(num) = chapter_num else {
+		return Ok(None);
+	};
+
+	let api_path = format!("/manga/{}/chapters", manga.key);
+	let params = [
+		("number".into(), helpers::format_chapter_num(num)),
+		("limit".into(), "100".into()),
+		("page".into(), "1".into()),
+	];
+
+	let items_res: Option<ApiResponse<ChapterItems>> =
+		match web::call_signed_api::<ApiResponse<ChapterItems>>(
+			base_url,
+			&api_path,
+			&params,
+			referer_path,
+		) {
+			Ok(res) => Some(res),
+			Err(_) => {
+				match web::call_signed_api_in_webview::<ApiResponse<ChapterItems>>(
+					base_url,
+					&api_path,
+					&params,
+				) {
+					Ok(res) => Some(res),
+					Err(e) if web::is_waf_error(&e) => return Err(e),
+					Err(_) => None,
+				}
+			}
+		};
+	let Some(items) = items_res else {
+		return Ok(None);
+	};
+
+	let blacklist = settings::scanlator_blacklist();
+	let mut alts: Vec<HarvestedChapter> = items
+		.result
+		.items
+		.into_iter()
+		.map(ApiChapter::into_harvested)
+		.filter(|c| {
+			(c.number - num).abs() < 0.001
+				&& c.id.to_string() != chapter.key
+				&& !helpers::is_chapter_blacklisted(c, &blacklist)
+		})
+		.collect();
+
+	if alts.is_empty() {
+		return Ok(None);
+	}
+
+	let preferred = settings::preferred_group(&manga.key);
+	helpers::sort_fallback_chapters(&mut alts, preferred.as_deref());
+
+	for alt in alts.into_iter().take(MAX_CHAPTER_FALLBACKS) {
+		if let Some(pages) = try_signed_chapter_pages(base_url, &alt.id.to_string(), referer_path)?
+		{
+			if let Some(group) = helpers::chapter_group_label(&alt) {
+				settings::set_preferred_group(&manga.key, group);
+			}
+			return Ok(Some(pages));
+		}
+	}
+
+	Ok(None)
+}
+
+fn fetch_chapters_in_webview_or_err(
+	base_url: &str,
+	hid: &str,
+) -> Result<Vec<HarvestedChapter>> {
+	match web::fetch_chapters_in_webview(base_url, hid) {
+		Ok(list) => Ok(list),
+		Err(e) if web::is_waf_error(&e) => Err(e),
+		Err(_) => Ok(Vec::new()),
+	}
 }
 
 fn map_api_pages(pages_dto: ApiChapterPages) -> Vec<Page> {
@@ -743,29 +867,8 @@ impl Source for Comix {
 			.clone()
 			.unwrap_or_else(|| format!("/title/{}", manga.key));
 
-		let chapter_api_path = format!("/chapters/{}", chapter.key);
-		let chapter_api_params = [("v".into(), "0".into()), ("w".into(), "0".into())];
-
-		if let Ok(res) = web::call_signed_api::<ApiResponse<ChapterPagesResult>>(
-			&base_url,
-			&chapter_api_path,
-			&chapter_api_params,
-			&referer_path,
-		) && !res.result.pages.items.is_empty()
-		{
-			return Ok(map_api_pages(res.result.pages));
-		}
-
-		match web::call_signed_api_in_webview::<ApiResponse<ChapterPagesResult>>(
-			&base_url,
-			&chapter_api_path,
-			&chapter_api_params,
-		) {
-			Ok(res) if !res.result.pages.items.is_empty() => {
-				return Ok(map_api_pages(res.result.pages));
-			}
-			Err(e) if web::is_waf_error(&e) => return Err(e),
-			_ => {}
+		if let Some(pages) = try_signed_chapter_pages(&base_url, &chapter.key, &referer_path)? {
+			return Ok(pages);
 		}
 
 		let chapter_url = if let Some(path) = valid_chapter_path {
@@ -798,23 +901,35 @@ impl Source for Comix {
 			)
 		};
 
-		let harvested = web::harvest_chapter_pages(&chapter_url)?;
-		if harvested.pages.is_empty() {
-			bail!("No pages found for this chapter");
+		let mut harvest_err = None;
+		match web::harvest_chapter_pages(&chapter_url) {
+			Ok(harvested) if !harvested.pages.is_empty() => {
+				return Ok(harvested
+					.pages
+					.into_iter()
+					.map(|p| {
+						let mut context = PageContext::new();
+						context.insert("url".into(), p.url.clone());
+						Page {
+							content: PageContent::url_context(p.url, context),
+							..Default::default()
+						}
+					})
+					.collect());
+			}
+			Ok(_) => {}
+			Err(e) if web::is_waf_error(&e) => return Err(e),
+			Err(e) => harvest_err = Some(e),
 		}
 
-		Ok(harvested
-			.pages
-			.into_iter()
-			.map(|p| {
-				let mut context = PageContext::new();
-				context.insert("url".into(), p.url.clone());
-				Page {
-					content: PageContent::url_context(p.url, context),
-					..Default::default()
-				}
-			})
-			.collect())
+		if let Some(pages) = try_fallback_chapter_pages(&base_url, &manga, &chapter, &referer_path)? {
+			return Ok(pages);
+		}
+
+		if let Some(err) = harvest_err {
+			return Err(err);
+		}
+		bail!("No pages found for this chapter")
 	}
 }
 

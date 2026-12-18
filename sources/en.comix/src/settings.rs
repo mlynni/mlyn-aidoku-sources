@@ -28,6 +28,7 @@ const SHOW_TAGS_IN_GENRES_KEY: &str = "showTagsInGenres";
 const DEFAULT_TYPES_KEY: &str = "defaultTypes";
 const DEFAULT_DEMOGRAPHICS_KEY: &str = "defaultDemographics";
 const BLOCKED_GENRES_KEY: &str = "blockedGenres";
+const PREFERRED_GROUP_PREFIX: &str = "preferredGroup.";
 const WAF_PASS_KEY: &str = "wafPass";
 const WAF_PASS_ST_KEY: &str = "wafPassSt";
 const WAF_PASS_WS_KEY: &str = "wafPassWs";
@@ -292,6 +293,22 @@ pub fn scanlator_blacklist() -> Vec<String> {
 		.map(|s| s.trim().to_ascii_lowercase())
 		.filter(|s| !s.is_empty())
 		.collect()
+}
+
+pub fn preferred_group(manga_key: &str) -> Option<String> {
+	let key = format!("{PREFERRED_GROUP_PREFIX}{manga_key}");
+	defaults_get::<String>(&key)
+		.map(|s| s.trim().to_string())
+		.filter(|s| !s.is_empty())
+}
+
+pub fn set_preferred_group(manga_key: &str, group: &str) {
+	let trimmed = group.trim();
+	if trimmed.is_empty() {
+		return;
+	}
+	let key = format!("{PREFERRED_GROUP_PREFIX}{manga_key}");
+	defaults_set(&key, DefaultValue::String(trimmed.into()));
 }
 
 pub fn show_score() -> bool {

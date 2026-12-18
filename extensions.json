@@ -28,20 +28,20 @@
 			"name": "Comix",
 			"mihonPath": "src/en/comix",
 			"aidokuPath": "sources/en.comix",
-			"version": 45,
+			"version": 46,
 			"languages": [
 				"en"
 			],
 			"contentRating": 1,
 			"baseURL": "https://comix.li",
 			"minAppVersion": "0.8.4",
-			"packageFile": "en.comix-v45.aix",
-			"iconFile": "en.comix-v45.png",
+			"packageFile": "en.comix-v46.aix",
+			"iconFile": "en.comix-v46.png",
 			"status": "ready",
 			"autoSync": true,
 			"customRust": true,
 			"lastMihonCommit": "fe4ae58a1b0ae5b145a82a02b09dc28b138b6adb",
-			"lastAidokuCommit": "879da964db9a1334551b4f1b845ef4319e1ed01f"
+			"lastAidokuCommit": "b46552e37b0bac0520233daffbca1ce94afd3723"
 		},
 		{
 			"id": "multi.mangadex",
@@ -120,7 +120,7 @@
 			"name": "MangaFire",
 			"mihonPath": "src/all/mangafire",
 			"aidokuPath": "sources/multi.mangafire",
-			"version": 11,
+			"version": 12,
 			"languages": [
 				"en",
 				"es",
@@ -133,10 +133,10 @@
 			"contentRating": 1,
 			"baseURL": "https://mangafire.to",
 			"minAppVersion": "0.7.1",
-			"packageFile": "multi.mangafire-v11.aix",
-			"iconFile": "multi.mangafire-v11.png",
+			"packageFile": "multi.mangafire-v12.aix",
+			"iconFile": "multi.mangafire-v12.png",
 			"status": "ready",
-			"lastMihonCommit": "fe4ae58a1b0ae5b145a82a02b09dc28b138b6adb",
+			"lastMihonCommit": "8f3b1eaca08074f3f7d10cc036d6a4339461ee6f",
 			"lastAidokuCommit": "4f8922e1c939285ce6687e4af225d22d0deec093",
 			"autoSync": true
 		},

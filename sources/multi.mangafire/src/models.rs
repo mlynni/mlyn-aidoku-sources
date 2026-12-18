@@ -7,30 +7,38 @@ use serde::Deserialize;
 
 #[derive(Deserialize)]
 pub struct ApiResponse<T> {
-	pub items: Vec<T>,
+	#[serde(default)]
+	pub data: Vec<T>,
 	pub meta: Option<ApiMeta>,
+}
+
+fn default_last_page() -> i32 {
+	1
 }
 
 #[derive(Deserialize)]
 pub struct ApiMeta {
-	#[serde(rename = "hasNext")]
-	pub has_next: bool,
+	#[serde(default)]
+	pub has_more: bool,
+	#[serde(default = "default_last_page")]
+	#[allow(dead_code)]
+	pub last_page: i32,
 }
 
 #[derive(Deserialize)]
 pub struct ApiManga {
-	pub hid: String,
+	pub id: String,
+	#[allow(dead_code)]
 	pub slug: Option<String>,
 	pub title: String,
 	pub poster: Option<ApiPoster>,
-	#[serde(rename = "latestChapter")]
 	pub latest_chapter: Option<f32>,
 }
 
 impl From<ApiManga> for Manga {
 	fn from(value: ApiManga) -> Self {
 		Manga {
-			key: value.hid,
+			key: value.id,
 			title: value.title,
 			cover: value
 				.poster
@@ -54,40 +62,38 @@ pub struct ApiDetailsResponse {
 
 #[derive(Deserialize)]
 pub struct ApiMangaDetails {
-	// pub hid: String,
-	// pub slug: Option<String>,
 	pub title: String,
 	#[serde(rename = "type")]
 	pub manga_type: Option<String>,
 	pub status: Option<String>,
+	pub content_rating: Option<String>,
 	pub poster: Option<ApiPoster>,
-	#[serde(rename = "synopsisHtml")]
 	pub synopsis_html: Option<String>,
 	pub authors: Option<Vec<ApiEntity>>,
 	pub artists: Option<Vec<ApiEntity>>,
 	pub genres: Option<Vec<ApiEntity>>,
 	pub themes: Option<Vec<ApiEntity>>,
+	pub demographics: Option<Vec<ApiEntity>>,
 }
 
 #[derive(Deserialize)]
 pub struct ApiEntity {
-	pub title: String,
+	pub name: String,
 }
 
 #[derive(Deserialize)]
 pub struct ApiChapter {
-	pub id: i32,
+	pub id: String,
 	pub number: f32,
 	pub name: Option<String>,
 	pub r#type: Option<String>,
-	#[serde(rename = "createdAt")]
 	pub created_at: Option<i64>,
 }
 
 impl ApiChapter {
 	pub fn into_chapter(self, manga_key: &str, lang: &str) -> Chapter {
 		Chapter {
-			key: self.id.to_string(),
+			key: self.id.clone(),
 			title: self.name.filter(|name| !name.is_empty()),
 			chapter_number: Some(self.number),
 			date_uploaded: self.created_at,
@@ -105,28 +111,34 @@ impl ApiChapter {
 
 #[derive(Deserialize)]
 pub struct ApiVolume {
-	pub id: i32,
-	pub number: i32,
+	pub id: String,
+	pub number: f32,
 	pub name: Option<String>,
-	#[serde(rename = "chapterCount")]
-	pub chapter_count: i32,
-	pub language: String,
+	#[serde(default)]
+	pub chapter_count: Option<i32>,
+	pub language: Option<String>,
+}
+
+fn format_number(number: f32) -> String {
+	let raw = number.to_string();
+	raw.strip_suffix(".0").map(String::from).unwrap_or(raw)
 }
 
 impl ApiVolume {
-	pub fn into_chapter(self, manga_key: &str) -> Chapter {
+	pub fn into_chapter(self, manga_key: &str, lang: &str) -> Chapter {
+		let number_text = format_number(self.number);
 		let title = match self.name.filter(|n| !n.is_empty()) {
-			Some(name) => format!("Vol. {} - {name}", self.number),
-			None => format!("Vol. {}", self.number),
+			Some(name) => format!("Vol. {number_text} - {name}"),
+			None => format!("Vol. {number_text}"),
 		};
 		Chapter {
 			key: format!("volume/{}", self.id),
 			title: Some(title),
-			volume_number: Some(self.number as f32),
-			chapter_number: Some(self.number as f32),
-			scanlators: Some(vec![format!("{} chapters", self.chapter_count)]),
+			volume_number: Some(self.number),
+			chapter_number: Some(self.number),
+			scanlators: self.chapter_count.map(|c| vec![format!("{c} chapters")]),
 			url: Some(format!("{BASE_URL}/title/{manga_key}/volume/{}", self.id)),
-			language: Some(self.language),
+			language: Some(self.language.unwrap_or_else(|| lang.to_string())),
 			..Default::default()
 		}
 	}
@@ -139,7 +151,13 @@ pub struct ApiPagesResponse {
 
 #[derive(Deserialize)]
 pub struct ApiChapterPages {
-	pub pages: Vec<ApiPage>,
+	pub pages: ApiPageList,
+}
+
+#[derive(Deserialize)]
+pub struct ApiPageList {
+	#[serde(default)]
+	pub items: Vec<ApiPage>,
 }
 
 #[derive(Deserialize)]
@@ -158,6 +176,7 @@ impl From<ApiPage> for Page {
 
 #[derive(Deserialize)]
 pub struct ApiTagsResponse {
+	#[serde(default)]
 	pub data: Vec<ApiTag>,
 }
 
@@ -167,4 +186,57 @@ pub struct ApiTag {
 	pub name: String,
 	#[serde(rename = "type")]
 	pub tag_type: String,
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn deserializes_v2_responses() {
+		let titles_json = r#"{
+			"data": [{
+				"id": "yqwpx",
+				"slug": "overgeared",
+				"title": "Overgeared",
+				"poster": { "small": "s.jpg", "medium": "m.jpg", "large": "l.jpg" },
+				"latest_chapter": 352
+			}],
+			"meta": { "page": 1, "limit": 5, "has_more": true }
+		}"#;
+		let list: ApiResponse<ApiManga> = serde_json::from_str(titles_json).unwrap();
+		assert_eq!(list.data.len(), 1);
+		assert_eq!(list.data[0].id, "yqwpx");
+		assert_eq!(list.data[0].latest_chapter, Some(352.0));
+		assert!(list.meta.unwrap().has_more);
+
+		let chapters_json = r#"{
+			"data": [{
+				"id": "wn91py7",
+				"number": 352,
+				"name": null,
+				"language": "en",
+				"type": "unofficial",
+				"created_at": 1797001201
+			}],
+			"meta": { "page": 1, "limit": 5, "has_more": false, "total": 1, "last_page": 1 }
+		}"#;
+		let ch_res: ApiResponse<ApiChapter> = serde_json::from_str(chapters_json).unwrap();
+		assert_eq!(ch_res.data[0].id, "wn91py7");
+		let ch = ch_res.data.into_iter().next().unwrap().into_chapter("yqwpx", "en");
+		assert_eq!(ch.key, "wn91py7");
+		assert_eq!(ch.chapter_number, Some(352.0));
+		assert_eq!(ch.date_uploaded, Some(1_797_001_201));
+
+		let pages_json = r#"{
+			"data": {
+				"pages": {
+					"items": [{ "url": "https://l1n.mfcdn2.xyz/p1.jpg", "width": 800, "height": 1200 }]
+				}
+			}
+		}"#;
+		let p_res: ApiPagesResponse = serde_json::from_str(pages_json).unwrap();
+		assert_eq!(p_res.data.pages.items.len(), 1);
+		assert_eq!(p_res.data.pages.items[0].url, "https://l1n.mfcdn2.xyz/p1.jpg");
+	}
 }

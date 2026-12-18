@@ -68,6 +68,8 @@ impl Source for MangaFire {
 						9 => ("order[views_30d]", "desc"),
 						10 => ("order[views_total]", "desc"),
 						11 => ("order[follows_total]", "desc"),
+						12 => ("order[trending]", "desc"),
+						13 => ("order[rank]", "asc"),
 						_ => bail!("Invalid sort filter index"),
 					};
 					qs.push((key.into(), value.into()));
@@ -83,6 +85,11 @@ impl Source for MangaFire {
 						}
 						for option in excluded {
 							qs.push(("genres_ex[]".into(), option.into()));
+						}
+					}
+					"content_rating[]" | "content_ratings[]" => {
+						for option in included {
+							qs.push(("content_ratings[]".into(), option.into()));
 						}
 					}
 					_ => {
@@ -104,26 +111,30 @@ impl Source for MangaFire {
 			}
 		}
 
-		if let Some(query) = query {
-			qs.push(("keyword".into(), query.into()));
+		if let Some(query) = query
+			&& !query.trim().is_empty()
+		{
+			qs.push(("keyword".into(), query.trim().to_string().into()));
 		}
-		if !qs.iter().any(|(k, _)| k.as_ref() == "content_rating[]") {
+		if let Ok(languages) = settings::get_languages() {
+			for lang in languages {
+				qs.push(("languages[]".into(), lang.into()));
+			}
+		}
+		if !qs.iter().any(|(k, _)| k.as_ref() == "content_ratings[]") {
 			for rating in settings::get_content_ratings() {
-				qs.push(("content_rating[]".into(), rating.into()));
+				qs.push(("content_ratings[]".into(), rating.into()));
 			}
 		}
 		qs.push(("page".into(), page.to_string().into()));
 		qs.push(("limit".into(), "50".into()));
 
-		api_request("/titles", &mut qs)?
-			.header("Accept", "application/json")
-			.header("Referer", &format!("{BASE_URL}/"))
-			.send()?
-			.get_json::<ApiResponse<ApiManga>>()
-			.map(|response| MangaPageResult {
-				entries: response.items.into_iter().map(Manga::from).collect(),
-				has_next_page: response.meta.is_some_and(|meta| meta.has_next),
-			})
+		let resp = api_request("/titles", &qs)?.send()?;
+		let response: ApiResponse<ApiManga> = decode_api_response(resp)?;
+		Ok(MangaPageResult {
+			entries: response.data.into_iter().map(Manga::from).collect(),
+			has_next_page: response.meta.is_some_and(|meta| meta.has_more),
+		})
 	}
 
 	fn get_manga_update(
@@ -137,26 +148,22 @@ impl Source for MangaFire {
 		}
 
 		if needs_details {
-			let details = api_request(&format!("/titles/{}", manga.key), &mut [])?
-				.header("Accept", "application/json")
-				.header("Referer", &format!("{BASE_URL}/"))
-				.send()?
-				.get_json::<ApiDetailsResponse>()?
-				.data;
+			let resp = api_request(&format!("/titles/{}", manga.key), &[])?.send()?;
+			let details = decode_api_response::<ApiDetailsResponse>(resp)?.data;
 
 			manga.title = details.title;
 			manga.cover = details
 				.poster
 				.and_then(|poster| poster.large.or(poster.medium).or(poster.small));
-			manga.authors = details.authors.map(entity_titles);
-			manga.artists = details.artists.map(entity_titles);
+			manga.authors = details.authors.map(entity_names);
+			manga.artists = details.artists.map(entity_names);
 			manga.description = details.synopsis_html.and_then(|html| {
 				Html::parse_fragment(&html)
 					.ok()
 					.and_then(|doc| doc.select_first("body").and_then(|body| body.text()))
 			});
 			manga.url = Some(format!("{BASE_URL}/title/{}", manga.key));
-			manga.tags = Some(api_tags(details.genres, details.themes));
+			manga.tags = Some(api_tags(details.genres, details.demographics, details.themes));
 			manga.status = match details.status.as_deref() {
 				Some("releasing") => MangaStatus::Ongoing,
 				Some("finished") => MangaStatus::Completed,
@@ -164,22 +171,27 @@ impl Source for MangaFire {
 				Some("discontinued") => MangaStatus::Cancelled,
 				_ => MangaStatus::Unknown,
 			};
-			manga.content_rating = manga
-				.tags
-				.as_ref()
-				.map(|tags| {
-					if tags
-						.iter()
-						.any(|tag| matches!(tag.as_str(), "Adult" | "Mature" | "Smut"))
-					{
-						ContentRating::NSFW
-					} else if tags.iter().any(|tag| tag == "Ecchi") {
-						ContentRating::Suggestive
-					} else {
-						ContentRating::Unknown
-					}
-				})
-				.unwrap_or_default();
+			manga.content_rating = match details.content_rating.as_deref() {
+				Some("safe") => ContentRating::Safe,
+				Some("suggestive") => ContentRating::Suggestive,
+				Some("erotica" | "pornographic") => ContentRating::NSFW,
+				_ => manga
+					.tags
+					.as_ref()
+					.map(|tags| {
+						if tags
+							.iter()
+							.any(|tag| matches!(tag.as_str(), "Adult" | "Mature" | "Smut" | "Hentai"))
+						{
+							ContentRating::NSFW
+						} else if tags.iter().any(|tag| tag == "Ecchi") {
+							ContentRating::Suggestive
+						} else {
+							ContentRating::Unknown
+						}
+					})
+					.unwrap_or_default(),
+			};
 			manga.viewer = match details.manga_type.as_deref() {
 				Some("manhua" | "manhwa") => Viewer::Webtoon,
 				_ => Viewer::RightToLeft,
@@ -195,48 +207,62 @@ impl Source for MangaFire {
 			let languages = settings::get_languages()?;
 
 			if settings::show_as_volumes() {
-				let volumes = api_request(&format!("/titles/{}/volumes", manga.key), &mut [])?
-					.header("Accept", "application/json")
-					.header("Referer", &format!("{BASE_URL}/"))
-					.send()?
-					.get_json::<ApiResponse<ApiVolume>>()?
-					.items;
+				for lang in &languages {
+					let mut page = 1;
+					loop {
+						let resp = api_request(
+							&format!("/titles/{}/volumes", manga.key),
+							&[
+								("language".into(), lang.into()),
+								("order".into(), "desc".into()),
+								("page".into(), page.to_string().into()),
+								("limit".into(), "200".into()),
+								("with_total".into(), "1".into()),
+							],
+						)?
+						.send()?;
+						let response: ApiResponse<ApiVolume> = decode_api_response(resp)?;
 
-				chapters.extend(
-					volumes
-						.into_iter()
-						.filter(|vol| languages.iter().any(|lang| lang == &vol.language))
-						.map(|vol| vol.into_chapter(&manga.key)),
-				);
+						chapters.extend(
+							response
+								.data
+								.into_iter()
+								.map(|vol| vol.into_chapter(&manga.key, lang)),
+						);
+
+						if !response.meta.is_some_and(|meta| meta.has_more) {
+							break;
+						}
+						page += 1;
+					}
+				}
 			}
 
 			if chapters.is_empty() {
 				for lang in &languages {
 					let mut page = 1;
 					loop {
-						let response = api_request(
+						let resp = api_request(
 							&format!("/titles/{}/chapters", manga.key),
-							&mut [
+							&[
 								("language".into(), lang.into()),
-								("sort".into(), "number".into()),
 								("order".into(), "desc".into()),
 								("page".into(), page.to_string().into()),
 								("limit".into(), "200".into()),
+								("with_total".into(), "1".into()),
 							],
 						)?
-						.header("Accept", "application/json")
-						.header("Referer", &format!("{BASE_URL}/"))
-						.send()?
-						.get_json::<ApiResponse<ApiChapter>>()?;
+						.send()?;
+						let response: ApiResponse<ApiChapter> = decode_api_response(resp)?;
 
 						chapters.extend(
 							response
-								.items
+								.data
 								.into_iter()
 								.map(|chapter| chapter.into_chapter(&manga.key, lang)),
 						);
 
-						if !response.meta.is_some_and(|meta| meta.has_next) {
+						if !response.meta.is_some_and(|meta| meta.has_more) {
 							break;
 						}
 						page += 1;
@@ -283,17 +309,17 @@ impl Source for MangaFire {
 	}
 
 	fn get_page_list(&self, _manga: Manga, chapter: Chapter) -> Result<Vec<Page>> {
+		if chapter.key.starts_with('/') {
+			bail!("Refresh manga");
+		}
 		let path = if let Some(vol_id) = chapter.key.strip_prefix("volume/") {
 			format!("/volumes/{vol_id}")
 		} else {
 			format!("/chapters/{}", chapter.key)
 		};
-		api_request(&path, &mut [])?
-			.header("Accept", "application/json")
-			.header("Referer", &format!("{BASE_URL}/"))
-			.send()?
-			.get_json::<ApiPagesResponse>()
-			.map(|response| response.data.pages.into_iter().map(Page::from).collect())
+		let resp = api_request(&path, &[])?.send()?;
+		let response: ApiPagesResponse = decode_api_response(resp)?;
+		Ok(response.data.pages.items.into_iter().map(Page::from).collect())
 	}
 }
 
