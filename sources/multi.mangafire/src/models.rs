@@ -6,8 +6,9 @@ use aidoku::{
 use serde::Deserialize;
 
 #[derive(Deserialize)]
+#[serde(bound(deserialize = "T: serde::Deserialize<'de>"))]
 pub struct ApiResponse<T> {
-	#[serde(default)]
+	#[serde(default = "Vec::new")]
 	pub data: Vec<T>,
 	pub meta: Option<ApiMeta>,
 }

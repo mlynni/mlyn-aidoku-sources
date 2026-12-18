@@ -1,7 +1,4 @@
-use aes_gcm::{
-	Aes256Gcm, Nonce,
-	aead::{Aead, KeyInit},
-};
+use aes_gcm::{Aes256Gcm, Nonce, aead::Aead};
 use aidoku::{
 	Result,
 	alloc::{format, string::String, vec::Vec},
@@ -42,7 +39,7 @@ fn to_base36(mut n: u64) -> String {
 pub fn sign_at(target: &str, epoch_secs: i64) -> String {
 	let period = to_base36((epoch_secs.max(0) as u64) / 600);
 	let msg = format!("{period}\n{target}");
-	let mut mac = Hmac::<Sha256>::new_from_slice(&SIGN_KEY).expect("valid HMAC key");
+	let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&SIGN_KEY).expect("valid HMAC key");
 	mac.update(msg.as_bytes());
 	let digest = mac.finalize().into_bytes();
 	let encoded = URL_SAFE_NO_PAD.encode(digest);
@@ -57,7 +54,7 @@ pub fn decrypt_response(body: &[u8]) -> Result<Vec<u8>> {
 	if body.len() <= IV_SIZE + TAG_SIZE {
 		bail!("Encrypted MangaFire response too short");
 	}
-	let cipher = Aes256Gcm::new_from_slice(&DATA_KEY).expect("valid AES-256 key");
+	let cipher = <Aes256Gcm as aes_gcm::KeyInit>::new_from_slice(&DATA_KEY).expect("valid AES-256 key");
 	let nonce = Nonce::from_slice(&body[..IV_SIZE]);
 	let decrypted = cipher
 		.decrypt(nonce, &body[IV_SIZE..])
@@ -87,7 +84,7 @@ mod tests {
 		let plain = br#"{"data":[{"id":"yqwpx","title":"Overgeared"}],"meta":{"has_more":true}}"#;
 		let compressed = miniz_oxide::deflate::compress_to_vec(plain, 6);
 		let iv = [1u8, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
-		let cipher = Aes256Gcm::new_from_slice(&DATA_KEY).unwrap();
+		let cipher = <Aes256Gcm as aes_gcm::KeyInit>::new_from_slice(&DATA_KEY).unwrap();
 		let ciphertext = cipher
 			.encrypt(Nonce::from_slice(&iv), compressed.as_slice())
 			.unwrap();
