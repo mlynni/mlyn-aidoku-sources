@@ -17,9 +17,9 @@
 		{
 			"id": "en.comix",
 			"name": "Comix",
-			"version": 45,
-			"iconURL": "icons/en.comix-v45.png",
-			"downloadURL": "sources/en.comix-v45.aix",
+			"version": 46,
+			"iconURL": "icons/en.comix-v46.png",
+			"downloadURL": "sources/en.comix-v46.aix",
 			"languages": [
 				"en"
 			],
@@ -383,9 +383,9 @@
 		{
 			"id": "multi.mangafire",
 			"name": "MangaFire",
-			"version": 11,
-			"iconURL": "icons/multi.mangafire-v11.png",
-			"downloadURL": "sources/multi.mangafire-v11.aix",
+			"version": 12,
+			"iconURL": "icons/multi.mangafire-v12.png",
+			"downloadURL": "sources/multi.mangafire-v12.aix",
 			"languages": [
 				"en",
 				"es",
