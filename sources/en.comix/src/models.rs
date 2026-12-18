@@ -224,6 +224,95 @@ impl<'de> Deserialize<'de> for Poster {
 	}
 }
 
+fn is_hr_line(line: &str) -> bool {
+	let trimmed = line.trim();
+	let mut rule_char: Option<char> = None;
+	let mut count = 0usize;
+	for ch in trimmed.chars() {
+		if ch == ' ' || ch == '\t' {
+			continue;
+		}
+		if matches!(ch, '_' | '-' | '*') {
+			if let Some(existing) = rule_char
+				&& existing != ch
+			{
+				return false;
+			}
+			rule_char = Some(ch);
+			count += 1;
+		} else {
+			return false;
+		}
+	}
+	count >= 3
+}
+
+fn is_extra_section_header(lower: &str) -> bool {
+	[
+		"**original ",
+		"**official ",
+		"**additional links",
+		"**links",
+		"**notes",
+		"**note:",
+		"***note:",
+		"**awards",
+		"[original ",
+		"original webtoon",
+		"official translation",
+	]
+	.iter()
+	.any(|prefix| lower.starts_with(prefix))
+}
+
+/// Splits Comix synopses into the main story blurb and trailing notes/link blocks,
+/// stripping Markdown horizontal rules (`___`, `---`, `***`) and stray `___` runs that
+/// cause Aidoku's collapsed description view to hide Line 1.
+fn format_synopsis(raw: &str) -> (Option<String>, Vec<String>) {
+	let normalized = raw.replace("\r\n", "\n").replace('\r', "\n");
+	let mut main_lines: Vec<String> = Vec::new();
+	let mut extra_blocks: Vec<String> = Vec::new();
+	let mut cur_extra: Vec<String> = Vec::new();
+	let mut in_extra = false;
+
+	for raw_line in normalized.lines() {
+		let line = raw_line.trim();
+		if line.is_empty() {
+			continue;
+		}
+		if is_hr_line(line) {
+			if !in_extra {
+				if !main_lines.is_empty() {
+					in_extra = true;
+				}
+			} else if !cur_extra.is_empty() {
+				extra_blocks.push(cur_extra.join("\n"));
+				cur_extra.clear();
+			}
+			continue;
+		}
+		let safe_line = line.replace("___", "———");
+		if !in_extra {
+			let lower = safe_line.to_ascii_lowercase();
+			if is_extra_section_header(&lower) {
+				in_extra = true;
+				cur_extra.push(safe_line);
+			} else {
+				main_lines.push(safe_line);
+			}
+		} else {
+			cur_extra.push(safe_line);
+		}
+	}
+
+	if !cur_extra.is_empty() {
+		extra_blocks.push(cur_extra.join("\n"));
+	}
+
+	let main = (!main_lines.is_empty()).then(|| main_lines.join(" "));
+	(main, extra_blocks)
+}
+
 impl ComixManga {
 	pub fn matches_settings(
 		&self,
@@ -281,36 +370,11 @@ impl ComixManga {
 				.map(|s| helpers::format_score(s, self.rated_count));
 
 			if let Some(synopsis) = self.synopsis.as_deref().filter(|s| !s.trim().is_empty()) {
-				let normalized = synopsis.replace("\r\n", "\n").replace('\r', "\n");
-				let mut main_lines: Vec<String> = Vec::new();
-				let mut link_lines: Vec<String> = Vec::new();
-				let mut in_links = false;
-				for raw_line in normalized.lines() {
-					let line = raw_line.trim();
-					if line.is_empty() {
-						continue;
-					}
-					let lower = line.to_ascii_lowercase();
-					if lower.starts_with("**original ")
-						|| lower.starts_with("**official ")
-						|| lower.starts_with("[original ")
-						|| lower.starts_with("original webtoon")
-						|| lower.starts_with("official translation")
-					{
-						in_links = true;
-					}
-					if in_links {
-						link_lines.push(line.to_string());
-					} else {
-						main_lines.push(line.to_string());
-					}
+				let (main, extras) = format_synopsis(synopsis);
+				if let Some(main) = main {
+					parts.push(main);
 				}
-				if !main_lines.is_empty() {
-					parts.push(main_lines.join(" "));
-				}
-				if !link_lines.is_empty() {
-					extra_sections.push(link_lines.join("\n"));
-				}
+				extra_sections.extend(extras);
 			}
 
 			if settings::show_score()
@@ -737,5 +801,48 @@ impl ApiChapterPages {
 			}
 		}
 		out
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::format_synopsis;
+	use aidoku::alloc::vec;
+
+	#[test]
+	fn strips_underscore_divider_and_keeps_links_separate() {
+		let raw = "Story line one.\r\nStory line two.\r\n___\r\n**Additional Links:**\r\n- [Official X](https://x.com/test)";
+		let (main, extras) = format_synopsis(raw);
+		let main_str = main.expect("main synopsis present");
+		assert_eq!(main_str, "Story line one. Story line two.");
+		assert!(!main_str.contains("___"));
+		assert_eq!(
+			extras,
+			vec!["**Additional Links:**\n- [Official X](https://x.com/test)"]
+		);
+	}
+
+	#[test]
+	fn splits_notes_and_multiple_hr_sections() {
+		let raw = "Main plot.\r\n\r\n---\r\n**Notes:**\r\n- Note item\r\n---\r\n[Tapas](https://tapas.io/test)";
+		let (main, extras) = format_synopsis(raw);
+		assert_eq!(main.as_deref(), Some("Main plot."));
+		assert_eq!(
+			extras,
+			vec![
+				"**Notes:**\n- Note item",
+				"[Tapas](https://tapas.io/test)"
+			]
+		);
+	}
+
+	#[test]
+	fn skips_leading_hr_and_sanitizes_inline_underscores() {
+		let raw = "\n___\nMy name is ___ in a strange world.";
+		let (main, extras) = format_synopsis(raw);
+		let main_str = main.expect("main synopsis present");
+		assert!(!main_str.contains("___"));
+		assert_eq!(main_str, "My name is ——— in a strange world.");
+		assert!(extras.is_empty());
 	}
 }

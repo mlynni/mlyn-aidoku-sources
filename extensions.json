@@ -28,15 +28,15 @@
 			"name": "Comix",
 			"mihonPath": "src/en/comix",
 			"aidokuPath": "sources/en.comix",
-			"version": 44,
+			"version": 45,
 			"languages": [
 				"en"
 			],
 			"contentRating": 1,
 			"baseURL": "https://comix.li",
 			"minAppVersion": "0.8.4",
-			"packageFile": "en.comix-v44.aix",
-			"iconFile": "en.comix-v44.png",
+			"packageFile": "en.comix-v45.aix",
+			"iconFile": "en.comix-v45.png",
 			"status": "ready",
 			"autoSync": true,
 			"customRust": true,
