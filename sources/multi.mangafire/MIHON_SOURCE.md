@@ -1,7 +1,7 @@
 # Mihon Source Reference: MangaFire
 
 - **Mihon Path:** `src/all/mangafire`
-- **Mihon Version Code:** `42`
+- **Mihon Version Code:** `44`
 - **Aidoku Suggested ID:** `multi.mangafire`
 - **Base URL:** https://mangafire.to
 - **Languages (7):** en, es, es-419, fr, ja, pt, pt-BR
@@ -19,19 +19,25 @@
 - `assets/solver.html`
 
 ## Endpoints & URLs
-- `$baseUrl/api/chapters/$chapterId`
-- `$baseUrl/api/tags`
-- `$baseUrl/api/titles`
-- `$baseUrl/api/titles/$hid`
-- `$baseUrl/api/titles/$hid/chapters`
-- `$baseUrl/api/titles/$hid/volumes`
-- `$baseUrl/api/volumes/$last`
+- `$baseUrl/api/v2/$endpoint`
+- `$baseUrl/api/v2/filter-options`
+- `$baseUrl/api/v2/tags`
+- `$baseUrl/api/v2/titles`
+- `$baseUrl/api/v2/titles/$hid`
+- `$baseUrl/api/v2/titles/$hid/chapters`
+- `$baseUrl/api/v2/titles/$hid/volumes`
+- `$baseUrl/api/v2/titles/${getHid(manga.url)}/recommendations`
+- `https://${request.url.host}`
 - `https://${url.host}`
 - `https://${url.host}/@waf/solver`
 
 ## Filter Classes
 - `AuthorFilter`
 - `ContentRatingFilter`
+- `DemographicFilter`
+- `FilterOptionDto`
+- `FilterOptionsDto`
+- `FilterOptionsResponse`
 - `GenreFilter`
 - `GenreModeFilter`
 - `MinChapterFilter`
