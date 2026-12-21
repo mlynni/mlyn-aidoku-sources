@@ -120,7 +120,7 @@
 			"name": "MangaFire",
 			"mihonPath": "src/all/mangafire",
 			"aidokuPath": "sources/multi.mangafire",
-			"version": 12,
+			"version": 13,
 			"languages": [
 				"en",
 				"es",
@@ -133,11 +133,11 @@
 			"contentRating": 1,
 			"baseURL": "https://mangafire.to",
 			"minAppVersion": "0.7.1",
-			"packageFile": "multi.mangafire-v12.aix",
-			"iconFile": "multi.mangafire-v12.png",
+			"packageFile": "multi.mangafire-v13.aix",
+			"iconFile": "multi.mangafire-v13.png",
 			"status": "ready",
 			"lastMihonCommit": "d39460e4fa78c36ea33b51eead0e2a8539167833",
-			"lastAidokuCommit": "35609e6b3370757b2b458e51c369b05466774893",
+			"lastAidokuCommit": "da20b333bbce1d6765f06ba6823e1a82508f45b1",
 			"autoSync": true
 		},
 		{

@@ -24,12 +24,12 @@
 			"Year (newest)",
 			"Year (oldest)",
 			"Highest rated",
+			"Rank",
+			"Trending",
 			"Most viewed · 7 days",
 			"Most viewed · 30 days",
 			"Most viewed · all time",
-			"Most followed",
-			"Trending",
-			"Rank"
+			"Most followed"
 		],
 		"default": {
 			"index": 1,
@@ -42,6 +42,13 @@
 		"title": "Type",
 		"options": ["Manga", "Manhwa", "Manhua", "Other"],
 		"ids": ["manga", "manhwa", "manhua", "other"]
+	},
+	{
+		"type": "multi-select",
+		"id": "content_ratings[]",
+		"title": "Content Rating",
+		"options": ["Safe", "Suggestive", "Erotica", "Pornographic"],
+		"ids": ["safe", "suggestive", "erotica", "pornographic"]
 	},
 	{
 		"type": "multi-select",

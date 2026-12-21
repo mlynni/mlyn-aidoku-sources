@@ -41,9 +41,7 @@ impl From<ApiManga> for Manga {
 		Manga {
 			key: value.id,
 			title: value.title,
-			cover: value
-				.poster
-				.and_then(|poster| poster.large.or(poster.medium).or(poster.small)),
+			cover: value.poster.and_then(ApiPoster::url),
 			..Default::default()
 		}
 	}
@@ -54,6 +52,12 @@ pub struct ApiPoster {
 	pub small: Option<String>,
 	pub medium: Option<String>,
 	pub large: Option<String>,
+}
+
+impl ApiPoster {
+	pub fn url(self) -> Option<String> {
+		self.large.or(self.medium).or(self.small)
+	}
 }
 
 #[derive(Deserialize)]

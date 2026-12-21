@@ -1,7 +1,7 @@
 use crate::{
 	BASE_URL,
 	models::{ApiEntity, ApiTagsResponse},
-	vrf,
+	vrf::Keys,
 };
 use aidoku::{
 	Result,
@@ -17,57 +17,80 @@ use aidoku::{
 };
 use serde::de::DeserializeOwned;
 
-pub fn api_request<'a>(path: &str, params: &[(Cow<'a, str>, Cow<'a, str>)]) -> Result<Request> {
+type Params<'a> = [(Cow<'a, str>, Cow<'a, str>)];
+
+fn api_request(path: &str, params: &Params, keys: &Keys) -> Result<Request> {
 	let mut target = format!("/api/v2{path}");
-
-	if !params.is_empty() {
-		target.push('?');
-		for (position, (key, value)) in params.iter().enumerate() {
-			if position != 0 {
-				target.push('&');
-			}
-			target.push_str(&encode_uri_component(key.as_ref()));
-			target.push('=');
-			target.push_str(&encode_uri_component(value.as_ref()));
-		}
+	for (position, (key, value)) in params.iter().enumerate() {
+		target.push(if position == 0 { '?' } else { '&' });
+		target.push_str(&encode_uri_component(key.as_ref()));
+		target.push('=');
+		target.push_str(&encode_uri_component(value.as_ref()));
 	}
-
-	let sig = vrf::sign(&target);
-	let sep = if params.is_empty() { '?' } else { '&' };
-	let url = format!("{BASE_URL}{target}{sep}vrf={sig}");
+	let vrf = keys.sign(&target, aidoku::imports::std::current_date());
+	target.push(if params.is_empty() { '?' } else { '&' });
+	target.push_str("vrf=");
+	target.push_str(&vrf);
+	let url = format!("{BASE_URL}{target}");
 
 	Ok(Request::get(url)?
 		.header("Accept", "application/json")
 		.header("Referer", &format!("{BASE_URL}/")))
 }
 
-pub fn decode_api_response<T: DeserializeOwned>(resp: Response) -> Result<T> {
-	let status = resp.status_code();
-	let is_enc = resp
-		.get_header("x-enc")
-		.or_else(|| resp.get_header("X-Enc"))
-		.is_some_and(|v| v.trim() == "1");
-	let body = resp.get_data()?;
+fn is_key_retired(response: &Response) -> bool {
+	response.status_code() == 403
+		&& response
+			.get_string()
+			.is_ok_and(|body| body.contains("\"key_retired\""))
+}
 
-	if status >= 400 {
-		bail!("MangaFire API returned HTTP {status}");
+fn parse_response<T: DeserializeOwned>(response: Response, keys: &Keys) -> Result<T> {
+	let status = response.status_code();
+	if !(200..300).contains(&status) {
+		bail!("MangaFire returned HTTP {status}");
 	}
-
-	let plain = if is_enc {
-		vrf::decrypt_response(&body)?
+	let data = response.get_data()?;
+	if response.get_header("X-Enc").as_deref() == Some("1")
+		|| response.get_header("x-enc").as_deref() == Some("1")
+	{
+		Ok(serde_json::from_slice(&keys.decrypt(&data)?)?)
 	} else {
-		body
-	};
+		Ok(serde_json::from_slice(&data)?)
+	}
+}
 
-	serde_json::from_slice::<T>(&plain)
-		.map_err(|e| error!("Failed to parse MangaFire API response: {e}"))
+pub fn api_get_all<T: DeserializeOwned, const N: usize>(
+	requests: [(&str, &Params); N],
+) -> Result<[T; N]> {
+	let send = |keys: &Keys| {
+		requests
+			.iter()
+			.map(|(path, params)| api_request(path, params, keys))
+			.collect::<Result<Vec<_>>>()
+			.map(Request::send_all)
+	};
+	let mut keys = Keys::get()?;
+	let mut responses = send(&keys)?;
+	if responses.iter().flatten().any(is_key_retired) {
+		keys = Keys::refresh()?;
+		responses = send(&keys)?;
+	}
+	responses
+		.into_iter()
+		.map(|response| parse_response(response?, &keys))
+		.collect::<Result<Vec<_>>>()?
+		.try_into()
+		.map_err(|_| error!("Missing API response"))
+}
+
+pub fn api_get<T: DeserializeOwned>(path: &str, params: &Params) -> Result<T> {
+	let [response] = api_get_all([(path, params)])?;
+	Ok(response)
 }
 
 pub fn find_tag_id(keyword: &str, tag_type: &str) -> Result<Option<String>> {
-	let resp = api_request("/tags", &[("keyword".into(), keyword.into())])?
-		.header("Referer", &format!("{BASE_URL}/browse"))
-		.send()?;
-	let response: ApiTagsResponse = decode_api_response(resp)?;
+	let response: ApiTagsResponse = api_get("/tags", &[("keyword".into(), keyword.into())])?;
 
 	Ok(response
 		.data
@@ -92,15 +115,11 @@ pub fn api_tags(
 	demographics: Option<Vec<ApiEntity>>,
 	themes: Option<Vec<ApiEntity>>,
 ) -> Vec<String> {
-	let mut tags = Vec::new();
-	if let Some(genres) = genres {
-		tags.extend(entity_names(genres));
-	}
-	if let Some(demographics) = demographics {
-		tags.extend(entity_names(demographics));
-	}
-	if let Some(themes) = themes {
-		tags.extend(entity_names(themes));
-	}
-	tags
+	genres
+		.into_iter()
+		.chain(demographics)
+		.chain(themes)
+		.flatten()
+		.map(|entity| entity.name)
+		.collect()
 }

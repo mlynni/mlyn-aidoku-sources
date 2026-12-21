@@ -64,12 +64,12 @@ impl Source for MangaFire {
 						5 => ("order[year]", "desc"),
 						6 => ("order[year]", "asc"),
 						7 => ("order[score]", "desc"),
-						8 => ("order[views_7d]", "desc"),
-						9 => ("order[views_30d]", "desc"),
-						10 => ("order[views_total]", "desc"),
-						11 => ("order[follows_total]", "desc"),
-						12 => ("order[trending]", "desc"),
-						13 => ("order[rank]", "asc"),
+						8 => ("order[rank]", "asc"),
+						9 => ("order[trending]", "desc"),
+						10 => ("order[views_7d]", "desc"),
+						11 => ("order[views_30d]", "desc"),
+						12 => ("order[views_total]", "desc"),
+						13 => ("order[follows_total]", "desc"),
 						_ => bail!("Invalid sort filter index"),
 					};
 					qs.push((key.into(), value.into()));
@@ -129,8 +129,7 @@ impl Source for MangaFire {
 		qs.push(("page".into(), page.to_string().into()));
 		qs.push(("limit".into(), "50".into()));
 
-		let resp = api_request("/titles", &qs)?.send()?;
-		let response: ApiResponse<ApiManga> = decode_api_response(resp)?;
+		let response: ApiResponse<ApiManga> = api_get("/titles", &qs)?;
 		Ok(MangaPageResult {
 			entries: response.data.into_iter().map(Manga::from).collect(),
 			has_next_page: response.meta.is_some_and(|meta| meta.has_more),
@@ -148,8 +147,7 @@ impl Source for MangaFire {
 		}
 
 		if needs_details {
-			let resp = api_request(&format!("/titles/{}", manga.key), &[])?.send()?;
-			let details = decode_api_response::<ApiDetailsResponse>(resp)?.data;
+			let details = api_get::<ApiDetailsResponse>(&format!("/titles/{}", manga.key), &[])?.data;
 
 			manga.title = details.title;
 			manga.cover = details
@@ -210,7 +208,7 @@ impl Source for MangaFire {
 				for lang in &languages {
 					let mut page = 1;
 					loop {
-						let resp = api_request(
+						let response: ApiResponse<ApiVolume> = api_get(
 							&format!("/titles/{}/volumes", manga.key),
 							&[
 								("language".into(), lang.into()),
@@ -219,9 +217,7 @@ impl Source for MangaFire {
 								("limit".into(), "200".into()),
 								("with_total".into(), "1".into()),
 							],
-						)?
-						.send()?;
-						let response: ApiResponse<ApiVolume> = decode_api_response(resp)?;
+						)?;
 
 						chapters.extend(
 							response
@@ -242,7 +238,7 @@ impl Source for MangaFire {
 				for lang in &languages {
 					let mut page = 1;
 					loop {
-						let resp = api_request(
+						let response: ApiResponse<ApiChapter> = api_get(
 							&format!("/titles/{}/chapters", manga.key),
 							&[
 								("language".into(), lang.into()),
@@ -251,9 +247,7 @@ impl Source for MangaFire {
 								("limit".into(), "200".into()),
 								("with_total".into(), "1".into()),
 							],
-						)?
-						.send()?;
-						let response: ApiResponse<ApiChapter> = decode_api_response(resp)?;
+						)?;
 
 						chapters.extend(
 							response
@@ -317,8 +311,7 @@ impl Source for MangaFire {
 		} else {
 			format!("/chapters/{}", chapter.key)
 		};
-		let resp = api_request(&path, &[])?.send()?;
-		let response: ApiPagesResponse = decode_api_response(resp)?;
+		let response: ApiPagesResponse = api_get(&path, &[])?;
 		Ok(response.data.pages.items.into_iter().map(Page::from).collect())
 	}
 }
@@ -358,14 +351,26 @@ impl DeepLinkHandler for MangaFire {
 
 		if let Some(path) = path.strip_prefix(TITLE_PATH) {
 			// ex: https://mangafire.to/title/dkw-one-piece -> dkw
-			// ex: https://mangafire.to/title/pm666-haimiya-senpai-is-scary-but-cute/7511141-chapter-34-en -> pm666
+			// ex: https://mangafire.to/title/pm666-haimiya-senpai-wa-kowakute-kawaii/chapter/o9r601 -> pm666, o9r601
 			let key = path
 				.split(['-', '/'])
 				.next()
 				.filter(|hid| !hid.is_empty())
 				.map(String::from)
 				.ok_or(error!("Missing manga hid"))?;
-			Ok(Some(DeepLinkResult::Manga { key }))
+			if let Some((_, chapter)) = path.split_once("/chapter/")
+				&& let Some(chapter) = chapter
+					.split(['/', '?', '#'])
+					.next()
+					.filter(|id| !id.is_empty())
+			{
+				Ok(Some(DeepLinkResult::Chapter {
+					manga_key: key,
+					key: chapter.into(),
+				}))
+			} else {
+				Ok(Some(DeepLinkResult::Manga { key }))
+			}
 		} else {
 			Ok(None)
 		}
