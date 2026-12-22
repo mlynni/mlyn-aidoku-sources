@@ -330,7 +330,7 @@
 			"packageFile": "en.mangadot-v22.aix",
 			"iconFile": "en.mangadot-v22.png",
 			"status": "ready",
-			"lastMihonCommit": "fe4ae58a1b0ae5b145a82a02b09dc28b138b6adb",
+			"lastMihonCommit": "8d39d0ce0b310a44376d41c8d9ea0cbe668f3223",
 			"lastAidokuCommit": null,
 			"autoSync": true
 		},
@@ -391,7 +391,7 @@
 			"packageFile": "multi.mangadotnet-v13.aix",
 			"iconFile": "multi.mangadotnet-v13.png",
 			"status": "ready",
-			"lastMihonCommit": "fe4ae58a1b0ae5b145a82a02b09dc28b138b6adb",
+			"lastMihonCommit": "8d39d0ce0b310a44376d41c8d9ea0cbe668f3223",
 			"lastAidokuCommit": "4bbc63f971d0eca38dd071ae7fb48b67addb8124",
 			"autoSync": true
 		},
