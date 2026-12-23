@@ -1,10 +1,11 @@
 use crate::{
 	BASE_URL,
-	models::{ApiChapter, ApiEntity, ApiTagsResponse},
-	vrf::Keys,
+	models::{ApiEntity, ApiTagsResponse},
+	settings,
+	vrf::{self, SiteKeys},
 };
 use aidoku::{
-	Result,
+	AidokuError, Result,
 	alloc::{
 		borrow::Cow,
 		format,
@@ -17,76 +18,108 @@ use aidoku::{
 };
 use serde::de::DeserializeOwned;
 
-type Params<'a> = [(Cow<'a, str>, Cow<'a, str>)];
+pub enum DecodeOutcome<T> {
+	Ok(T),
+	KeyRetired,
+	Err(AidokuError),
+}
 
-fn api_request(path: &str, params: &Params, keys: &Keys) -> Result<Request> {
-	let mut target = format!("/api/v2{path}");
-	for (position, (key, value)) in params.iter().enumerate() {
-		target.push(if position == 0 { '?' } else { '&' });
-		target.push_str(&encode_uri_component(key.as_ref()));
-		target.push('=');
-		target.push_str(&encode_uri_component(value.as_ref()));
+pub fn get_site_keys(force_refresh: bool) -> Result<SiteKeys> {
+	if !force_refresh
+		&& let Some(raw) = settings::cached_site_keys()
+		&& let Some(keys) = SiteKeys::deserialize(&raw)
+	{
+		return Ok(keys);
 	}
-	let vrf = keys.sign(&target, aidoku::imports::std::current_date());
-	target.push(if params.is_empty() { '?' } else { '&' });
-	target.push_str("vrf=");
-	target.push_str(&vrf);
-	let url = format!("{BASE_URL}{target}");
+	let keys = vrf::fetch_site_keys(BASE_URL)?;
+	settings::set_cached_site_keys(Some(&keys.serialize()));
+	Ok(keys)
+}
+
+pub fn api_request_with_keys<'a>(
+	path: &str,
+	params: &[(Cow<'a, str>, Cow<'a, str>)],
+	keys: &SiteKeys,
+) -> Result<Request> {
+	let mut target = format!("/api/v2{path}");
+
+	if !params.is_empty() {
+		target.push('?');
+		for (position, (key, value)) in params.iter().enumerate() {
+			if position != 0 {
+				target.push('&');
+			}
+			target.push_str(&encode_uri_component(key.as_ref()));
+			target.push('=');
+			target.push_str(&encode_uri_component(value.as_ref()));
+		}
+	}
+
+	let sig = vrf::sign_with_keys(&target, keys);
+	let sep = if params.is_empty() { '?' } else { '&' };
+	let url = format!("{BASE_URL}{target}{sep}vrf={sig}");
 
 	Ok(Request::get(url)?
 		.header("Accept", "application/json")
 		.header("Referer", &format!("{BASE_URL}/")))
 }
 
-fn is_key_retired(response: &Response) -> bool {
-	response.status_code() == 403
-		&& response
-			.get_string()
-			.is_ok_and(|body| body.contains("\"key_retired\""))
-}
-
-fn parse_response<T: DeserializeOwned>(response: Response, keys: &Keys) -> Result<T> {
-	let status = response.status_code();
-	if !(200..300).contains(&status) {
-		bail!("MangaFire returned HTTP {status}");
-	}
-	let data = response.get_data()?;
-	if response.get_header("X-Enc").as_deref() == Some("1")
-		|| response.get_header("x-enc").as_deref() == Some("1")
-	{
-		Ok(serde_json::from_slice(&keys.decrypt(&data)?)?)
-	} else {
-		Ok(serde_json::from_slice(&data)?)
-	}
-}
-
-pub fn api_get_all<T: DeserializeOwned, const N: usize>(
-	requests: [(&str, &Params); N],
-) -> Result<[T; N]> {
-	let send = |keys: &Keys| {
-		requests
-			.iter()
-			.map(|(path, params)| api_request(path, params, keys))
-			.collect::<Result<Vec<_>>>()
-			.map(Request::send_all)
+pub fn decode_api_response_with_keys<T: DeserializeOwned>(
+	resp: Response,
+	keys: &SiteKeys,
+	allow_decrypt_retry: bool,
+) -> DecodeOutcome<T> {
+	let status = resp.status_code();
+	let is_enc = resp
+		.get_header("x-enc")
+		.or_else(|| resp.get_header("X-Enc"))
+		.is_some_and(|v| v.trim() == "1");
+	let body = match resp.get_data() {
+		Ok(bytes) => bytes,
+		Err(e) => return DecodeOutcome::Err(e.into()),
 	};
-	let mut keys = Keys::get()?;
-	let mut responses = send(&keys)?;
-	if responses.iter().flatten().any(is_key_retired) {
-		keys = Keys::refresh()?;
-		responses = send(&keys)?;
+
+	if status == 403 && core::str::from_utf8(&body).is_ok_and(|s| s.contains("key_retired")) {
+		return DecodeOutcome::KeyRetired;
 	}
-	responses
-		.into_iter()
-		.map(|response| parse_response(response?, &keys))
-		.collect::<Result<Vec<_>>>()?
-		.try_into()
-		.map_err(|_| error!("Missing API response"))
+	if status >= 400 {
+		return DecodeOutcome::Err(error!("MangaFire API returned HTTP {status}"));
+	}
+
+	let plain = if is_enc {
+		match vrf::decrypt_response_with_key(&body, &keys.data) {
+			Ok(data) => data,
+			Err(_) if allow_decrypt_retry => return DecodeOutcome::KeyRetired,
+			Err(e) => return DecodeOutcome::Err(e),
+		}
+	} else {
+		body
+	};
+
+	match serde_json::from_slice::<T>(&plain) {
+		Ok(val) => DecodeOutcome::Ok(val),
+		Err(e) => DecodeOutcome::Err(error!("Failed to parse MangaFire API response: {e}")),
+	}
 }
 
-pub fn api_get<T: DeserializeOwned>(path: &str, params: &Params) -> Result<T> {
-	let [response] = api_get_all([(path, params)])?;
-	Ok(response)
+pub fn api_get<'a, T: DeserializeOwned>(
+	path: &str,
+	params: &[(Cow<'a, str>, Cow<'a, str>)],
+) -> Result<T> {
+	let mut keys = get_site_keys(false)?;
+	for attempt in 0..2 {
+		let resp = api_request_with_keys(path, params, &keys)?.send()?;
+		match decode_api_response_with_keys::<T>(resp, &keys, attempt == 0) {
+			DecodeOutcome::Ok(val) => return Ok(val),
+			DecodeOutcome::KeyRetired if attempt == 0 => {
+				settings::set_cached_site_keys(None);
+				keys = get_site_keys(true)?;
+			}
+			DecodeOutcome::KeyRetired => bail!("MangaFire signing keys retired"),
+			DecodeOutcome::Err(e) => return Err(e),
+		}
+	}
+	bail!("MangaFire API request failed")
 }
 
 pub fn find_tag_id(keyword: &str, tag_type: &str) -> Result<Option<String>> {
@@ -115,38 +148,15 @@ pub fn api_tags(
 	demographics: Option<Vec<ApiEntity>>,
 	themes: Option<Vec<ApiEntity>>,
 ) -> Vec<String> {
-	genres
-		.into_iter()
-		.chain(demographics)
-		.chain(themes)
-		.flatten()
-		.map(|entity| entity.name)
-		.collect()
-}
-
-// Keeps one upload per number: the preferred release type, then the earliest upload.
-pub fn merge_duplicates(chapters: Vec<ApiChapter>, prefer_official: bool) -> Vec<ApiChapter> {
-	use aidoku::alloc::collections::BTreeMap;
-	let rank = |chapter: &ApiChapter| {
-		(
-			(chapter.r#type.as_deref() == Some("official")) != prefer_official,
-			chapter.created_at.unwrap_or(i64::MAX),
-		)
-	};
-	let mut merged: Vec<ApiChapter> = Vec::new();
-	let mut positions = BTreeMap::new();
-	for chapter in chapters {
-		match positions.get(&chapter.number.to_bits()) {
-			Some(&position) => {
-				if rank(&chapter) < rank(&merged[position]) {
-					merged[position] = chapter;
-				}
-			}
-			None => {
-				positions.insert(chapter.number.to_bits(), merged.len());
-				merged.push(chapter);
-			}
-		}
+	let mut tags = Vec::new();
+	if let Some(genres) = genres {
+		tags.extend(entity_names(genres));
 	}
-	merged
+	if let Some(demographics) = demographics {
+		tags.extend(entity_names(demographics));
+	}
+	if let Some(themes) = themes {
+		tags.extend(entity_names(themes));
+	}
+	tags
 }

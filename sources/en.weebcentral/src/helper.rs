@@ -81,3 +81,93 @@ pub fn has_season_prefix(title: &str) -> bool {
 	}
 	false
 }
+
+pub fn cache_bust_cover_url(url: &str, timestamp: i64) -> String {
+	let (base, query) = match url.split_once('?') {
+		Some((b, q)) => (b, Some(q)),
+		None => (url, None),
+	};
+	let mut kept = aidoku::alloc::Vec::new();
+	if let Some(q) = query {
+		for part in q.split('&') {
+			if part.is_empty() || part.starts_with("t=") || part == "t" {
+				continue;
+			}
+			kept.push(part);
+		}
+	}
+	if kept.is_empty() {
+		aidoku::alloc::format!("{base}?t={timestamp}")
+	} else {
+		aidoku::alloc::format!("{base}?{}&t={timestamp}", kept.join("&"))
+	}
+}
+
+pub fn full_chapter_list_url(base_url: &str, manga_key: &str) -> String {
+	let base = base_url.trim_end_matches('/');
+	let trimmed = manga_key.trim_start_matches('/');
+	if let Some(rest) = trimmed.strip_prefix("series/")
+		&& let Some(id) = rest.split('/').next().filter(|s| !s.is_empty())
+	{
+		return aidoku::alloc::format!("{base}/series/{id}/full-chapter-list");
+	}
+	let full = aidoku::alloc::format!("{base}/{trimmed}");
+	full.rfind('/')
+		.map(|pos| aidoku::alloc::format!("{}/full-chapter-list", &full[..pos]))
+		.unwrap_or(full)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn cache_bust_cover_url_replaces_only_t_param() {
+		assert_eq!(
+			cache_bust_cover_url(
+				"https://temp.compsci88.com/cover/normal/01J76XY7E9FNDZ1DBBM6PBJPFK.webp",
+				1_798_000_000
+			),
+			"https://temp.compsci88.com/cover/normal/01J76XY7E9FNDZ1DBBM6PBJPFK.webp?t=1798000000"
+		);
+		assert_eq!(
+			cache_bust_cover_url(
+				"https://temp.compsci88.com/cover/normal/01ABC.webp?t=111",
+				222
+			),
+			"https://temp.compsci88.com/cover/normal/01ABC.webp?t=222"
+		);
+		assert_eq!(
+			cache_bust_cover_url(
+				"https://temp.compsci88.com/cover/normal/01ABC.webp?foo=1&t=10&bar=2",
+				999
+			),
+			"https://temp.compsci88.com/cover/normal/01ABC.webp?foo=1&bar=2&t=999"
+		);
+	}
+
+	#[test]
+	fn full_chapter_list_url_handles_with_and_without_slug() {
+		assert_eq!(
+			full_chapter_list_url(
+				"https://weebcentral.com",
+				"/series/01J76XY7E9FNDZ1DBBM6PBJPFK/One-Piece"
+			),
+			"https://weebcentral.com/series/01J76XY7E9FNDZ1DBBM6PBJPFK/full-chapter-list"
+		);
+		assert_eq!(
+			full_chapter_list_url(
+				"https://weebcentral.com",
+				"/series/01J76XY7E9FNDZ1DBBM6PBJPFK"
+			),
+			"https://weebcentral.com/series/01J76XY7E9FNDZ1DBBM6PBJPFK/full-chapter-list"
+		);
+		assert_eq!(
+			full_chapter_list_url(
+				"https://weebcentral.com",
+				"/series/01J76XY7E9FNDZ1DBBM6PBJPFK/"
+			),
+			"https://weebcentral.com/series/01J76XY7E9FNDZ1DBBM6PBJPFK/full-chapter-list"
+		);
+	}
+}

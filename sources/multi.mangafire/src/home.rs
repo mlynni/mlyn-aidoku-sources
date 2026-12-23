@@ -1,132 +1,110 @@
 use crate::{
 	MangaFire,
-	helpers::api_get_all,
+	helpers::{DecodeOutcome, api_request_with_keys, decode_api_response_with_keys, get_site_keys},
 	models::{ApiManga, ApiResponse},
 	settings,
 };
 use aidoku::{
-	Chapter, Home, HomeComponent, HomeComponentValue, HomeLayout, HomePartialResult, Listing,
-	Manga, MangaWithChapter, Result,
-	alloc::{String, Vec, borrow::Cow, string::ToString, vec},
-	imports::std::send_partial_result,
+	Chapter, Home, HomeComponent, HomeLayout, HomePartialResult, Manga, MangaWithChapter, Result,
+	alloc::{Vec, borrow::Cow, vec},
+	imports::{
+		net::{Request, RequestError, Response},
+		std::send_partial_result,
+	},
 	prelude::*,
 };
 
-const POPULAR: &str = "popular";
-const FOLLOWS: &str = "follows";
-const LATEST: &str = "latest";
-
-fn listing_name(id: &str) -> Option<&'static str> {
-	match id {
-		POPULAR => Some("Most Recent Popular"),
-		FOLLOWS => Some("Most Follows · New Comics"),
-		LATEST => Some("Latest Updates"),
-		"trending-manga" => Some("Trending Manga"),
-		"trending-webtoon" => Some("Trending Webtoon"),
-		_ => None,
-	}
-}
-
-fn listing(id: &str) -> Option<Listing> {
-	listing_name(id).map(|name| Listing {
-		id: id.into(),
-		name: name.into(),
-		..Default::default()
-	})
-}
-
-type Params = Vec<(Cow<'static, str>, Cow<'static, str>)>;
-
-pub fn list_params(id: &str, page: i32, limit: &str) -> Result<(&'static str, Params)> {
-	let mut params: Params = vec![("limit".into(), limit.to_string().into())];
-	let path = match id {
-		POPULAR | FOLLOWS => {
-			params.push(("type".into(), String::from(id).into()));
-			params.push(("days".into(), "1".into()));
-			"/titles/top"
-		}
-		LATEST => {
-			params.push(("order[chapter_updated_at]".into(), "desc".into()));
-			params.push(("hot".into(), "1".into()));
-			"/titles"
-		}
-		"trending-manga" => {
-			params.push(("types[]".into(), "manga".into()));
-			params.push(("order[views_7d]".into(), "desc".into()));
-			"/titles"
-		}
-		"trending-webtoon" => {
-			params.push(("types[]".into(), "manhwa".into()));
-			params.push(("types[]".into(), "manhua".into()));
-			params.push(("order[views_7d]".into(), "desc".into()));
-			"/titles"
-		}
-		_ => bail!("Unknown listing"),
-	};
-	if path == "/titles" {
-		params.push(("page".into(), page.to_string().into()));
-		for lang in settings::get_languages()? {
+fn build_home_params(order_key: &'static str) -> Vec<(Cow<'static, str>, Cow<'static, str>)> {
+	let mut params: Vec<(Cow<'static, str>, Cow<'static, str>)> = vec![
+		(order_key.into(), "desc".into()),
+		("page".into(), "1".into()),
+		("limit".into(), "30".into()),
+	];
+	if let Ok(langs) = settings::get_languages() {
+		for lang in langs {
 			params.push(("languages[]".into(), lang.into()));
 		}
 	}
 	for rating in settings::get_content_ratings() {
 		params.push(("content_ratings[]".into(), rating.into()));
 	}
-	Ok((path, params))
+	params
+}
+
+fn fetch_home_pair(
+	trending_params: &[(Cow<'_, str>, Cow<'_, str>)],
+	latest_params: &[(Cow<'_, str>, Cow<'_, str>)],
+) -> Result<(ApiResponse<ApiManga>, ApiResponse<ApiManga>)> {
+	let mut keys = get_site_keys(false)?;
+	for attempt in 0..2 {
+		let responses: [core::result::Result<Response, RequestError>; 2] = Request::send_all([
+			api_request_with_keys("/titles", trending_params, &keys)?,
+			api_request_with_keys("/titles", latest_params, &keys)?,
+		])
+		.try_into()
+		.expect("requests vec length should be 2");
+		let [trending_res, latest_res] = responses;
+
+		let trending_dec =
+			decode_api_response_with_keys::<ApiResponse<ApiManga>>(trending_res?, &keys, attempt == 0);
+		let latest_dec =
+			decode_api_response_with_keys::<ApiResponse<ApiManga>>(latest_res?, &keys, attempt == 0);
+
+		match (trending_dec, latest_dec) {
+			(DecodeOutcome::Ok(t), DecodeOutcome::Ok(l)) => return Ok((t, l)),
+			(DecodeOutcome::KeyRetired, _) | (_, DecodeOutcome::KeyRetired) if attempt == 0 => {
+				settings::set_cached_site_keys(None);
+				keys = get_site_keys(true)?;
+			}
+			(DecodeOutcome::KeyRetired, _) | (_, DecodeOutcome::KeyRetired) => {
+				bail!("MangaFire signing keys retired");
+			}
+			(DecodeOutcome::Err(e), _) | (_, DecodeOutcome::Err(e)) => return Err(e),
+		}
+	}
+	bail!("Failed to load MangaFire home feed")
 }
 
 impl Home for MangaFire {
 	fn get_home(&self) -> Result<HomeLayout> {
+		// send basic home layout
 		send_partial_result(&HomePartialResult::Layout(HomeLayout {
 			components: vec![
 				HomeComponent {
-					title: listing_name(POPULAR).map(Into::into),
-					subtitle: None,
-					value: HomeComponentValue::empty_scroller(),
+					title: Some("Trending".into()),
+					subtitle: Some("Trending Now".into()),
+					value: aidoku::HomeComponentValue::empty_scroller(),
 				},
 				HomeComponent {
-					title: listing_name(FOLLOWS).map(Into::into),
-					subtitle: None,
-					value: HomeComponentValue::empty_scroller(),
-				},
-				HomeComponent {
-					title: listing_name(LATEST).map(Into::into),
+					title: Some("Latest Updates".into()),
 					subtitle: Some("Fresh Chapters".into()),
-					value: HomeComponentValue::empty_manga_chapter_list(),
+					value: aidoku::HomeComponentValue::empty_manga_chapter_list(),
 				},
 			],
 		}));
 
-		let (popular_path, popular_params) = list_params(POPULAR, 1, "30")?;
-		let (follows_path, follows_params) = list_params(FOLLOWS, 1, "30")?;
-		let (latest_path, latest_params) = list_params(LATEST, 1, "30")?;
-		let [popular, follows, latest] = api_get_all::<ApiResponse<ApiManga>, _>([
-			(popular_path, &popular_params),
-			(follows_path, &follows_params),
-			(latest_path, &latest_params),
-		])?;
-
-		let scroller = |id: &str, response: ApiResponse<ApiManga>| HomeComponent {
-			title: listing_name(id).map(Into::into),
-			subtitle: None,
-			value: HomeComponentValue::Scroller {
-				entries: response
-					.data
-					.into_iter()
-					.map(Manga::from)
-					.map(Into::into)
-					.collect(),
-				listing: listing(id),
-			},
-		};
+		let trending_params = build_home_params("order[trending]");
+		let latest_params = build_home_params("order[chapter_updated_at]");
+		let (trending, latest) = fetch_home_pair(&trending_params, &latest_params)?;
 
 		let components = vec![
-			scroller(POPULAR, popular),
-			scroller(FOLLOWS, follows),
 			HomeComponent {
-				title: listing_name(LATEST).map(Into::into),
+				title: Some("Trending".into()),
+				subtitle: Some("Trending Now".into()),
+				value: aidoku::HomeComponentValue::Scroller {
+					entries: trending
+						.data
+						.into_iter()
+						.map(Manga::from)
+						.map(Into::into)
+						.collect(),
+					listing: None,
+				},
+			},
+			HomeComponent {
+				title: Some("Latest Updates".into()),
 				subtitle: Some("Fresh Chapters".into()),
-				value: HomeComponentValue::MangaChapterList {
+				value: aidoku::HomeComponentValue::MangaChapterList {
 					page_size: Some(5),
 					entries: latest
 						.data
@@ -142,7 +120,7 @@ impl Home for MangaFire {
 							}
 						})
 						.collect(),
-					listing: listing(LATEST),
+					listing: None,
 				},
 			},
 		];

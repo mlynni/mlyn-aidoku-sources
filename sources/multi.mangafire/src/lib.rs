@@ -3,7 +3,7 @@ use aidoku::{
 	Chapter, ContentRating, DeepLinkHandler, DeepLinkResult, FilterValue, ImageRequestProvider,
 	Listing, ListingProvider, Manga, MangaPageResult, MangaStatus, Page, PageContext, Result,
 	Source, Viewer,
-	alloc::{String, Vec, borrow::Cow, string::ToString},
+	alloc::{String, Vec, borrow::Cow, string::ToString, vec},
 	imports::{html::Html, net::Request, std::send_partial_result},
 	prelude::*,
 };
@@ -264,31 +264,24 @@ impl Source for MangaFire {
 				}
 
 				if settings::merge_chapters() {
-					let mut language_chapters = Vec::new();
-					for lang in &languages {
-						let mut page = 1;
-						let mut current_lang_chapters = Vec::new();
-						loop {
-							let response: ApiResponse<ApiChapter> = api_get(
-								&format!("/titles/{}/chapters", manga.key),
-								&[
-									("language".into(), lang.into()),
-									("order".into(), "desc".into()),
-									("page".into(), page.to_string().into()),
-									("limit".into(), "200".into()),
-									("with_total".into(), "1".into()),
-								],
-							)?;
-							current_lang_chapters.extend(response.data);
-							if !response.meta.is_some_and(|meta| meta.has_more) {
-								break;
-							}
-							page += 1;
+					let prefer_official = settings::prefer_official();
+					chapters.sort_by_key(|c| {
+						let is_official = c
+							.scanlators
+							.as_ref()
+							.is_some_and(|s| s.iter().any(|name| name.eq_ignore_ascii_case("official")));
+						if prefer_official { !is_official } else { is_official }
+					});
+					let mut seen: Vec<(Option<String>, Option<u32>)> = Vec::new();
+					chapters.retain(|c| {
+						let key = (c.language.clone(), c.chapter_number.map(f32::to_bits));
+						if seen.contains(&key) {
+							false
+						} else {
+							seen.push(key);
+							true
 						}
-						let merged = merge_duplicates(current_lang_chapters, settings::prefer_official());
-						language_chapters.extend(merged.into_iter().map(|c| c.into_chapter(&manga.key, lang)));
-					}
-					chapters = language_chapters;
+					});
 					chapters.sort_by(|a, b| {
 						b.chapter_number
 							.unwrap_or(-1.0)
@@ -325,11 +318,20 @@ impl Source for MangaFire {
 
 impl ListingProvider for MangaFire {
 	fn get_manga_list(&self, listing: Listing, page: i32) -> Result<MangaPageResult> {
-		let (path, params) = home::list_params(&listing.id, page, "60")?;
-		api_get::<ApiResponse<ApiManga>>(path, &params).map(|response| MangaPageResult {
-			entries: response.data.into_iter().map(Manga::from).collect(),
-			has_next_page: response.meta.is_some_and(|meta| meta.has_more),
-		})
+		let index = match listing.id.as_str() {
+			"popular" => 11, // views_30d
+			"latest" => 1,   // chapter_updated_at
+			_ => bail!("Invalid listing"),
+		};
+		self.get_search_manga_list(
+			None,
+			page,
+			vec![FilterValue::Sort {
+				id: "Sort".into(),
+				index,
+				ascending: false,
+			}],
+		)
 	}
 }
 

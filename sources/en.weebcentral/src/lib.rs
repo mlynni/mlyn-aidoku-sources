@@ -7,7 +7,7 @@ use aidoku::{
 	imports::{
 		html::Element,
 		net::{Request, TimeUnit, set_rate_limit},
-		std::send_partial_result,
+		std::{current_date, send_partial_result},
 	},
 	prelude::*,
 };
@@ -96,7 +96,9 @@ impl Source for WeebCentral {
 		let manga_url = format!("{BASE_URL}{}", manga.key);
 
 		if needs_details {
-			let html = Request::get(&manga_url)?.html()?;
+			let html = Request::get(&manga_url)?
+				.header("Referer", REFERER)
+				.html()?;
 
 			let (info_element, title_element) = html
 				.select("section[x-data] > section")
@@ -116,7 +118,8 @@ impl Source for WeebCentral {
 			manga.title = get_text(&title_element, "h1")
 				.map(helper::clean_title_if_needed)
 				.unwrap_or(manga.title);
-			manga.cover = helper::source_img(&info_element);
+			manga.cover = helper::source_img(&info_element)
+				.map(|u| helper::cache_bust_cover_url(&u, current_date()));
 			manga.authors = info_element
 				.select("ul > li:has(strong:contains(Author)) > span > a")
 				.map(|els| els.filter_map(|el| el.text()).collect::<Vec<String>>());
@@ -221,12 +224,11 @@ impl Source for WeebCentral {
 		}
 
 		if needs_chapters {
-			let url = manga_url
-				.rfind('/')
-				.map(|pos| format!("{}/full-chapter-list", &manga_url[..pos]))
-				.unwrap_or_else(|| manga_url);
+			let url = helper::full_chapter_list_url(BASE_URL, &manga.key);
 
-			let html = Request::get(&url)?.html()?;
+			let html = Request::get(&url)?
+				.header("Referer", REFERER)
+				.html()?;
 
 			manga.chapters = html.select("div[x-data]").map(|elements| {
 				let elements_vec: Vec<Element> = elements.collect();

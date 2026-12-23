@@ -2,7 +2,7 @@
 	"info": {
 		"id": "multi.mangafire",
 		"name": "MangaFire",
-		"version": 14,
+		"version": 15,
 		"url": "https://mangafire.to",
 		"contentRating": 1,
 		"languages": [
@@ -14,7 +14,7 @@
 			"pt",
 			"pt-BR"
 		],
-		"minAppVersion": "0.7.1"
+		"minAppVersion": "0.8.4"
 	},
 	"listings": [
 		{

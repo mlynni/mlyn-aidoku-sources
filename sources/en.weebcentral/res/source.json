@@ -2,7 +2,7 @@
 	"info": {
 		"id": "en.weebcentral",
 		"name": "Weeb Central",
-		"version": 10,
+		"version": 11,
 		"url": "https://weebcentral.com",
 		"contentRating": 1,
 		"languages": [
@@ -23,5 +23,9 @@
 			"id": "hot",
 			"name": "Hot Updates"
 		}
-	]
+	],
+	"config": {
+		"supportsTagSearch": true,
+		"supportsAuthorSearch": true
+	}
 }

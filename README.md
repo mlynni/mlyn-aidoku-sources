@@ -25,7 +25,7 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 | Source | ID | Version | Languages | Min. Aidoku | Base URL | Notes |
 |---|---|---:|---|---:|---|---|
 | Atsumaru | `en.atsumaru` | `v15` | `en` | `0.7.1` | https://atsu.moe | Direct JSON API (`-large.webp` covers) |
-| Comix | `en.comix` | `v46` | `en` | `0.8.4` | https://comix.li | Fast signed API (`SiteKey`/`SecureKey`, `x-enc` v3 binary deflate), chapter group fallback, auto domain migration via `mycomix.info` & `/robots.txt` WebView fallback |
+| Comix | `en.comix` | `v47` | `en` | `0.8.4` | https://comix.li | Fast signed API (`SiteKey`/`SecureKey`, `x-enc` v3 binary deflate), chapter group fallback, auto domain migration via `comix.name` & `/robots.txt` WebView fallback |
 | Kagane | `multi.kagane` | `v28` | 15 languages | `0.8.4` | https://kagane.moe | Multi-language manhwa & manga, Data Saver, CF warmup & full-width Verification |
 | MANGA Plus | `multi.mangaplus` | `v7` | 9 languages | `0.7.2` | https://mangaplus.shueisha.co.jp | Official Shueisha releases, magazine labels & release-schedule status |
 | Mangaball | `multi.mangaball` | `v19` | 34 languages (incl. `uk`) | `0.7.1` | https://mangaball.net | Multi-CDN poster fallback & `.512.jpg` cover optimization |
@@ -33,14 +33,14 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 | MangaDex | `multi.mangadex` | `v19` | 54 languages (incl. `uk`, `en`) | `0.7.1` | https://mangadex.org | Public API |
 | MangaDotNet | `en.mangadot` | `v22` | 43 languages (incl. `uk`) | `0.8.3` | https://mangadot.to | Single-group chapter deduplication |
 | Mangadotnet | `multi.mangadotnet` | `v13` | 43 languages (incl. `uk`) | `0.9.0` | https://mangadot.to | Aidoku 0.9.0+ variant |
-| MangaFire | `multi.mangafire` | `v12` | 7 languages | `0.7.1` | https://mangafire.to | Multi-language catalog (`/api/v2` HMAC VRF + AES-256-GCM) |
+| MangaFire | `multi.mangafire` | `v15` | 7 languages | `0.8.4` | https://mangafire.to | Multi-language catalog (`/api/v2` dynamic keys via WebView + AES-256-GCM) |
 | Mangago | `en.mangago` | `v5` | `en` | `0.7.1` | https://www.mangago.me | 18+ / NSFW |
 | MangaKakalot | `en.mangakakalot` | `v7` | `en` | `0.7.1` | https://www.mangakakalove.com | `mangabox` template |
 | MangaNato | `en.manganato` | `v8` | `en` | `0.7.1` | https://www.manganato.gg | `mangabox` template |
 | MangaNelo | `en.manganelo` | `v4` | `en` | `0.7.1` | https://www.nelomanga.net | `mangabox` template |
 | MangaPill | `en.mangapill` | `v4` | `en` | `0.7.1` | https://mangapill.com | Rust port from Mihon Kotlin source |
 | Toonily | `en.toonily` | `v11` | `en` | `0.8.3` | https://toonily.com | Updated `madara` template (18+) |
-| Weeb Central | `en.weebcentral` | `v10` | `en` | `0.7.1` | https://weebcentral.com | Full catalog & filters |
+| Weeb Central | `en.weebcentral` | `v11` | `en` | `0.7.1` | https://weebcentral.com | Full catalog, filters & cover cache-busting on refresh |
 
 > **Comix note:** Active mirrors are `https://comix.li`, `https://comix.st`, and `https://comix.ws` (old `comix.to` auto-migrates and detects domain changes from `https://mycomix.info`). Switch mirrors or update from the hub in **Comix → Settings → Connection**; use **Verify** only if Comix explicitly asks for verification.
 
