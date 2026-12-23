@@ -176,9 +176,9 @@
 		{
 			"id": "en.weebcentral",
 			"name": "Weeb Central",
-			"version": 10,
-			"iconURL": "icons/en.weebcentral-v10.png",
-			"downloadURL": "sources/en.weebcentral-v10.aix",
+			"version": 11,
+			"iconURL": "icons/en.weebcentral-v11.png",
+			"downloadURL": "sources/en.weebcentral-v11.aix",
 			"languages": [
 				"en"
 			],
@@ -383,9 +383,9 @@
 		{
 			"id": "multi.mangafire",
 			"name": "MangaFire",
-			"version": 14,
-			"iconURL": "icons/multi.mangafire-v14.png",
-			"downloadURL": "sources/multi.mangafire-v14.aix",
+			"version": 15,
+			"iconURL": "icons/multi.mangafire-v15.png",
+			"downloadURL": "sources/multi.mangafire-v15.aix",
 			"languages": [
 				"en",
 				"es",
@@ -397,7 +397,7 @@
 			],
 			"contentRating": 1,
 			"baseURL": "https://mangafire.to",
-			"minAppVersion": "0.7.1"
+			"minAppVersion": "0.8.4"
 		},
 		{
 			"id": "multi.mangaplus",
