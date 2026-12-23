@@ -588,7 +588,7 @@ pub fn eval_secure_key_module(
 	let url_json = serde_json::to_string(secure_url)
 		.map_err(|e| error!("Failed to encode Comix secure module URL: {e}"))?;
 	let inject_js = format!(
-		"(() => {{ const s = document.createElement('script'); s.type = 'module'; s.src = {url_json}; (document.head || document.documentElement).appendChild(s); return 'ok'; }})()"
+		"(() => {{ if (!window.keyHolders) {{ window.keyHolders = new Set(); Object.defineProperty = new Proxy(Object.defineProperty, {{ apply(define, self, args) {{ const holder = Reflect.apply(define, self, args); window.keyHolders.add(holder); return holder; }}, }}); }} const s = document.createElement('script'); s.type = 'module'; s.src = {url_json}; (document.head || document.documentElement).appendChild(s); return 'ok'; }})()"
 	);
 	wv.eval(&inject_js)
 		.map_err(|_| error!("Failed to inject Comix secure module script"))?;

@@ -14,18 +14,17 @@ const CACHE_PREFIX: &str = "v4|";
 
 const FIND_KEY_JS: &str = r#"
 (() => {
-	for (const name of Object.getOwnPropertyNames(globalThis)) {
-		let holder;
-		try { holder = globalThis[name]; } catch (e) { continue; }
-		if (!holder || typeof holder !== 'object') continue;
-		const proto = Object.getPrototypeOf(holder);
-		if (proto !== null && proto !== Object.prototype) continue;
-		for (const key of Object.getOwnPropertyNames(holder)) {
-			let value;
-			try { value = holder[key]; } catch (e) { continue; }
-			if (!value || typeof value !== 'object' || typeof value.kid !== 'string' || typeof value.material !== 'function') continue;
-			const material = value.material();
-			if (material && material.length === 1088) return value.kid + ',' + Array.from(material).join(',');
+	const holders = window.keyHolders || [];
+	for (const holder of holders) {
+		for (const name of Object.getOwnPropertyNames(holder)) {
+			try {
+				const value = holder[name];
+				if (!value || typeof value !== 'object' || typeof value.kid !== 'string' || typeof value.material !== 'function') continue;
+				const material = value.material();
+				if (material && material.length === 1088) return [value.kid, ...material].join(',');
+			} catch (e) {
+				continue;
+			}
 		}
 	}
 	return '';

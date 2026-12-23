@@ -28,19 +28,19 @@
 			"name": "Comix",
 			"mihonPath": "src/en/comix",
 			"aidokuPath": "sources/en.comix",
-			"version": 46,
+			"version": 47,
 			"languages": [
 				"en"
 			],
 			"contentRating": 1,
 			"baseURL": "https://comix.li",
 			"minAppVersion": "0.8.4",
-			"packageFile": "en.comix-v46.aix",
-			"iconFile": "en.comix-v46.png",
+			"packageFile": "en.comix-v47.aix",
+			"iconFile": "en.comix-v47.png",
 			"status": "ready",
 			"autoSync": true,
 			"customRust": true,
-			"lastMihonCommit": "fe4ae58a1b0ae5b145a82a02b09dc28b138b6adb",
+			"lastMihonCommit": "3991656d1df6ec1f4f76e59a6898d4e97d65a5a8",
 			"lastAidokuCommit": "b46552e37b0bac0520233daffbca1ce94afd3723"
 		},
 		{

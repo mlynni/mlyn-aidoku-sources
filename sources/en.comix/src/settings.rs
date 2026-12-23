@@ -7,7 +7,7 @@ use aidoku::{
 pub const DEFAULT_MIRROR: &str = "https://comix.li";
 pub const ST_MIRROR: &str = "https://comix.st";
 pub const WS_MIRROR: &str = "https://comix.ws";
-pub const HUB_URL: &str = "https://mycomix.info/";
+pub const HUB_URL: &str = "https://comix.name/";
 pub const KNOWN_MIRRORS: &[&str] = &[DEFAULT_MIRROR, ST_MIRROR, WS_MIRROR];
 
 pub const VERIFY_KEY: &str = "verify";
