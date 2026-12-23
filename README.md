@@ -33,7 +33,7 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 | MangaDex | `multi.mangadex` | `v19` | 54 languages (incl. `uk`, `en`) | `0.7.1` | https://mangadex.org | Public API |
 | MangaDotNet | `en.mangadot` | `v22` | 43 languages (incl. `uk`) | `0.8.3` | https://mangadot.to | Single-group chapter deduplication |
 | Mangadotnet | `multi.mangadotnet` | `v13` | 43 languages (incl. `uk`) | `0.9.0` | https://mangadot.to | Aidoku 0.9.0+ variant |
-| MangaFire | `multi.mangafire` | `v15` | 7 languages | `0.8.4` | https://mangafire.to | Multi-language catalog (`/api/v2` dynamic keys via WebView + AES-256-GCM) |
+| MangaFire | `multi.mangafire` | `v16` | 7 languages | `0.8.4` | https://mangafire.to | Multi-language catalog (`/api/v2` dynamic keys via WebView + AES-256-GCM) |
 | Mangago | `en.mangago` | `v5` | `en` | `0.7.1` | https://www.mangago.me | 18+ / NSFW |
 | MangaKakalot | `en.mangakakalot` | `v7` | `en` | `0.7.1` | https://www.mangakakalove.com | `mangabox` template |
 | MangaNato | `en.manganato` | `v8` | `en` | `0.7.1` | https://www.manganato.gg | `mangabox` template |

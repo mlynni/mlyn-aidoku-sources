@@ -33,7 +33,7 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 | MangaDex | `multi.mangadex` | `v19` | 54 мови (incl. `uk`, `en`) | `0.7.1` | https://mangadex.org | Публічне API |
 | MangaDotNet | `en.mangadot` | `v22` | 43 мови (incl. `uk`) | `0.8.3` | https://mangadot.to | Групування глав під одну команду |
 | Mangadotnet | `multi.mangadotnet` | `v13` | 43 мови (incl. `uk`) | `0.9.0` | https://mangadot.to | Варіант під Aidoku 0.9.0+ |
-| MangaFire | `multi.mangafire` | `v15` | 7 мов | `0.8.4` | https://mangafire.to | Мультимовний каталог (`/api/v2` динамічні ключі через WebView + AES-256-GCM) |
+| MangaFire | `multi.mangafire` | `v16` | 7 мов | `0.8.4` | https://mangafire.to | Мультимовний каталог (`/api/v2` динамічні ключі через WebView + AES-256-GCM) |
 | Mangago | `en.mangago` | `v5` | `en` | `0.7.1` | https://www.mangago.me | 18+ / NSFW |
 | MangaKakalot | `en.mangakakalot` | `v7` | `en` | `0.7.1` | https://www.mangakakalove.com | Шаблон `mangabox` |
 | MangaNato | `en.manganato` | `v8` | `en` | `0.7.1` | https://www.manganato.gg | Шаблон `mangabox` |

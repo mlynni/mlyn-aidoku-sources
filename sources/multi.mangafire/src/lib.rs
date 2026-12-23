@@ -4,7 +4,7 @@ use aidoku::{
 	Listing, ListingProvider, Manga, MangaPageResult, MangaStatus, Page, PageContext, Result,
 	Source, Viewer,
 	alloc::{String, Vec, borrow::Cow, string::ToString, vec},
-	imports::{html::Html, net::Request, std::send_partial_result},
+	imports::{net::Request, std::send_partial_result},
 	prelude::*,
 };
 
@@ -155,11 +155,7 @@ impl Source for MangaFire {
 				.and_then(|poster| poster.large.or(poster.medium).or(poster.small));
 			manga.authors = details.authors.map(entity_names);
 			manga.artists = details.artists.map(entity_names);
-			manga.description = details.synopsis_html.and_then(|html| {
-				Html::parse_fragment(&html)
-					.ok()
-					.and_then(|doc| doc.select_first("body").and_then(|body| body.text()))
-			});
+			manga.description = details.synopsis_html.as_deref().and_then(format_synopsis_html);
 			manga.url = Some(format!("{BASE_URL}/title/{}", manga.key));
 			manga.tags = Some(api_tags(details.genres, details.demographics, details.themes));
 			manga.status = match details.status.as_deref() {

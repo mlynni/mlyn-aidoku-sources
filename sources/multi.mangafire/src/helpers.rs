@@ -160,3 +160,238 @@ pub fn api_tags(
 	}
 	tags
 }
+
+fn decode_html_entities(input: &str) -> String {
+	let mut out = String::with_capacity(input.len());
+	let mut rest = input;
+	while let Some(amp_idx) = rest.find('&') {
+		out.push_str(&rest[..amp_idx]);
+		let after_amp = &rest[amp_idx..];
+		if let Some(semi_idx) = after_amp.find(';')
+			&& semi_idx <= 12
+		{
+			let entity = &after_amp[1..semi_idx];
+			let decoded = match entity {
+				"amp" => Some('&'),
+				"lt" => Some('<'),
+				"gt" => Some('>'),
+				"quot" => Some('"'),
+				"apos" => Some('\''),
+				"nbsp" => Some(' '),
+				"mdash" => Some('—'),
+				"ndash" => Some('–'),
+				"hellip" => Some('…'),
+				"rsquo" => Some('’'),
+				"lsquo" => Some('‘'),
+				"rdquo" => Some('”'),
+				"ldquo" => Some('“'),
+				_ if entity.starts_with("#x") || entity.starts_with("#X") => {
+					u32::from_str_radix(&entity[2..], 16)
+						.ok()
+						.and_then(char::from_u32)
+				}
+				_ if entity.starts_with('#') => entity[1..]
+					.parse::<u32>()
+					.ok()
+					.and_then(char::from_u32),
+				_ => None,
+			};
+			if let Some(ch) = decoded {
+				out.push(ch);
+				rest = &after_amp[semi_idx + 1..];
+				continue;
+			}
+		}
+		out.push('&');
+		rest = &after_amp[1..];
+	}
+	out.push_str(rest);
+	out
+}
+
+fn html_to_lines(html: &str) -> String {
+	let mut out = String::with_capacity(html.len());
+	let mut rest = html;
+	while let Some(lt_idx) = rest.find('<') {
+		let text = &rest[..lt_idx];
+		if !text.is_empty() {
+			out.push_str(&decode_html_entities(text));
+		}
+		let after_lt = &rest[lt_idx + 1..];
+		let Some(gt_idx) = after_lt.find('>') else {
+			out.push_str(&decode_html_entities(&rest[lt_idx..]));
+			return out;
+		};
+		let tag_raw = after_lt[..gt_idx].trim();
+		let tag_name = tag_raw
+			.split(|c: char| c.is_ascii_whitespace() || c == '/')
+			.next()
+			.unwrap_or("")
+			.to_ascii_lowercase();
+		let is_closing = tag_raw.starts_with('/');
+		let clean_name = if is_closing {
+			tag_raw[1..]
+				.split(|c: char| c.is_ascii_whitespace() || c == '/')
+				.next()
+				.unwrap_or("")
+				.to_ascii_lowercase()
+		} else {
+			tag_name
+		};
+
+		if clean_name == "hr" {
+			out.push_str("\n\x00HR\n");
+		} else if matches!(
+			clean_name.as_str(),
+			"p" | "br" | "div" | "li" | "blockquote" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6"
+		) {
+			out.push('\n');
+		}
+		rest = &after_lt[gt_idx + 1..];
+	}
+	if !rest.is_empty() {
+		out.push_str(&decode_html_entities(rest));
+	}
+	out
+}
+
+fn is_hr_line(line: &str) -> bool {
+	let trimmed = line.trim();
+	let mut rule_char: Option<char> = None;
+	let mut count = 0usize;
+	for ch in trimmed.chars() {
+		if ch == ' ' || ch == '\t' {
+			continue;
+		}
+		if matches!(ch, '_' | '-' | '*') {
+			if let Some(existing) = rule_char
+				&& existing != ch
+			{
+				return false;
+			}
+			rule_char = Some(ch);
+			count += 1;
+		} else {
+			return false;
+		}
+	}
+	count >= 3
+}
+
+fn is_extra_section_header(lower: &str) -> bool {
+	[
+		"note:",
+		"notes:",
+		"**note",
+		"original ",
+		"official ",
+		"additional links",
+		"links:",
+		"awards",
+		"(source:",
+		"[written by",
+	]
+	.iter()
+	.any(|prefix| lower.starts_with(prefix))
+}
+
+fn collapse_inline_spaces(line: &str) -> String {
+	let mut out = String::with_capacity(line.len());
+	let mut prev_space = false;
+	for ch in line.trim().chars() {
+		if ch == ' ' || ch == '\t' {
+			if !prev_space {
+				out.push(' ');
+				prev_space = true;
+			}
+		} else {
+			out.push(ch);
+			prev_space = false;
+		}
+	}
+	out
+}
+
+/// Converts MangaFire `synopsis_html` into clean lines that Aidoku's collapsed
+/// `ExpandableTextView` can render immediately without hiding Line 1 on `___` or empty lines.
+pub fn format_synopsis_html(html: &str) -> Option<String> {
+	let raw = html_to_lines(html).replace("\r\n", "\n").replace('\r', "\n");
+	let mut main_lines: Vec<String> = Vec::new();
+	let mut extra_blocks: Vec<String> = Vec::new();
+	let mut cur_extra: Vec<String> = Vec::new();
+	let mut in_extra = false;
+
+	for raw_line in raw.lines() {
+		let collapsed = collapse_inline_spaces(raw_line);
+		if collapsed.is_empty() {
+			continue;
+		}
+		if collapsed == "\x00HR" || is_hr_line(&collapsed) {
+			if !in_extra {
+				if !main_lines.is_empty() {
+					in_extra = true;
+				}
+			} else if !cur_extra.is_empty() {
+				extra_blocks.push(cur_extra.join("\n"));
+				cur_extra.clear();
+			}
+			continue;
+		}
+		let safe_line = collapsed.replace("___", "———");
+		if !in_extra {
+			let lower = safe_line.to_ascii_lowercase();
+			if !main_lines.is_empty() && is_extra_section_header(&lower) {
+				in_extra = true;
+				cur_extra.push(safe_line);
+			} else {
+				main_lines.push(safe_line);
+			}
+		} else {
+			cur_extra.push(safe_line);
+		}
+	}
+
+	if !cur_extra.is_empty() {
+		extra_blocks.push(cur_extra.join("\n"));
+	}
+
+	let mut sections: Vec<String> = Vec::new();
+	if !main_lines.is_empty() {
+		sections.push(main_lines.join("\n"));
+	}
+	sections.extend(extra_blocks);
+
+	(!sections.is_empty()).then(|| sections.join("\n\n"))
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn strips_hr_and_triple_underscores_keeping_first_line_visible() {
+		let html = r#"<p>Story &amp; magic begin.</p><p>___</p><p>Official English by VIZ</p>"#;
+		let formatted = format_synopsis_html(html).unwrap();
+		let first_line = formatted.lines().next().unwrap();
+		assert_eq!(first_line, "Story & magic begin.");
+		assert!(!formatted.contains("___"));
+		assert_eq!(formatted, "Story & magic begin.\n\nOfficial English by VIZ");
+	}
+
+	#[test]
+	fn handles_inline_underscores_hr_tag_and_leading_breaks() {
+		let html = r#"<br><p>   </p><p>Line ___ one</p><hr><p>Note: bonus chapter</p>"#;
+		let formatted = format_synopsis_html(html).unwrap();
+		assert_eq!(formatted, "Line ——— one\n\nNote: bonus chapter");
+		assert!(!formatted.contains("___"));
+	}
+
+	#[test]
+	fn decodes_named_and_numeric_html_entities() {
+		let html = r#"<p>It&#39;s &quot;great&quot;&#x2014;really&nbsp;good &amp; fun.</p>"#;
+		assert_eq!(
+			format_synopsis_html(html).as_deref(),
+			Some("It's \"great\"—really good & fun.")
+		);
+	}
+}
