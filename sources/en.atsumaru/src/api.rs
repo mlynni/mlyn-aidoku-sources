@@ -15,8 +15,8 @@ use serde::de::DeserializeOwned;
 pub const BASE_URL: &str = "https://atsu.moe";
 pub const API_URL: &str = "https://atsu.moe/api";
 pub const CDN_URL: &str = "https://cdn.atsu.moe/static";
-// The official Android app's API identity; the site answers 403 to a user agent containing "Aidoku".
-pub const USER_AGENT: &str = "AtsuAndroid/1.0.61 (Google Pixel 9; Android 16)";
+// Cloudflare blocks both "Aidoku" and the old "AtsuAndroid/1.0.61" user agents with HTTP 403.
+pub const USER_AGENT: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 const PAGE_SIZE: i32 = 40;
 pub const FEED_PAGE_SIZE: i32 = 24;
 
@@ -51,6 +51,7 @@ const TOP_RATED: usize = 5;
 pub fn request(url: &str) -> Result<Request> {
 	Ok(Request::get(url)?
 		.header("Accept", "application/json")
+		.header("Referer", "https://atsu.moe/")
 		.header("User-Agent", USER_AGENT))
 }
 
@@ -384,5 +385,17 @@ impl SearchParams {
 		}
 		let response: SearchResponse = get(&self.url(page, &[]))?;
 		Ok(response.into_page(label_novels))
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::USER_AGENT;
+
+	#[test]
+	fn user_agent_avoids_blocked_identifiers() {
+		assert!(USER_AGENT.contains("Safari"));
+		assert!(!USER_AGENT.contains("Aidoku"));
+		assert!(!USER_AGENT.contains("AtsuAndroid"));
 	}
 }

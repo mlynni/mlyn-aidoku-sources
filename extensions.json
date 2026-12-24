@@ -9,15 +9,15 @@
 			"name": "Atsumaru",
 			"mihonPath": "src/en/atsumaru",
 			"aidokuPath": "sources/en.atsumaru",
-			"version": 15,
+			"version": 16,
 			"languages": [
 				"en"
 			],
 			"contentRating": 1,
 			"baseURL": "https://atsu.moe",
 			"minAppVersion": "0.7.1",
-			"packageFile": "en.atsumaru-v15.aix",
-			"iconFile": "en.atsumaru-v15.png",
+			"packageFile": "en.atsumaru-v16.aix",
+			"iconFile": "en.atsumaru-v16.png",
 			"status": "ready",
 			"autoSync": true,
 			"lastMihonCommit": "755aba3059995425eeab7353ea83990c944e5032",

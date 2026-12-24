@@ -235,6 +235,7 @@ impl Source for Atsumaru {
 				if read.is_promo() {
 					Request::head(format!("{API_URL}/android/download"))?
 						.header("Cache-Control", "no-cache")
+						.header("Referer", "https://atsu.moe/")
 						.header("User-Agent", USER_AGENT)
 						.send()?;
 					read = get::<ReadResponse>(&url)?.read_chapter;
