@@ -383,9 +383,9 @@
 		{
 			"id": "multi.mangafire",
 			"name": "MangaFire",
-			"version": 16,
-			"iconURL": "icons/multi.mangafire-v16.png",
-			"downloadURL": "sources/multi.mangafire-v16.aix",
+			"version": 17,
+			"iconURL": "icons/multi.mangafire-v17.png",
+			"downloadURL": "sources/multi.mangafire-v17.aix",
 			"languages": [
 				"en",
 				"es",

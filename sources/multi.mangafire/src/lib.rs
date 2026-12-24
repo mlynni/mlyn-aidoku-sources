@@ -158,7 +158,7 @@ impl Source for MangaFire {
 			manga.description = details.synopsis_html.as_deref().and_then(format_synopsis_html);
 			manga.url = Some(format!("{BASE_URL}/title/{}", manga.key));
 			manga.tags = Some(api_tags(details.genres, details.demographics, details.themes));
-			manga.status = match details.status.as_deref() {
+				manga.status = match details.status.as_deref() {
 				Some("releasing") => MangaStatus::Ongoing,
 				Some("finished") => MangaStatus::Completed,
 				Some("on_hiatus") => MangaStatus::Hiatus,
@@ -261,23 +261,30 @@ impl Source for MangaFire {
 
 				if settings::merge_chapters() {
 					let prefer_official = settings::prefer_official();
-					chapters.sort_by_key(|c| {
-						let is_official = c
+					let mut merged: Vec<Chapter> = Vec::new();
+					for ch in chapters {
+						let is_official = ch
 							.scanlators
 							.as_ref()
 							.is_some_and(|s| s.iter().any(|name| name.eq_ignore_ascii_case("official")));
-						if prefer_official { !is_official } else { is_official }
-					});
-					let mut seen: Vec<(Option<String>, Option<u32>)> = Vec::new();
-					chapters.retain(|c| {
-						let key = (c.language.clone(), c.chapter_number.map(f32::to_bits));
-						if seen.contains(&key) {
-							false
+						let matches_pref = is_official == prefer_official;
+						if let Some(existing) = merged.iter_mut().find(|c| {
+							c.language == ch.language
+								&& c.chapter_number.map(f32::to_bits) == ch.chapter_number.map(f32::to_bits)
+						}) {
+							let existing_is_official = existing
+								.scanlators
+								.as_ref()
+								.is_some_and(|s| s.iter().any(|name| name.eq_ignore_ascii_case("official")));
+							let existing_matches_pref = existing_is_official == prefer_official;
+							if !existing_matches_pref && matches_pref {
+								*existing = ch;
+							}
 						} else {
-							seen.push(key);
-							true
+							merged.push(ch);
 						}
-					});
+					}
+					chapters = merged;
 					chapters.sort_by(|a, b| {
 						b.chapter_number
 							.unwrap_or(-1.0)

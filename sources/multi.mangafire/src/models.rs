@@ -91,6 +91,7 @@ pub struct ApiChapter {
 	pub id: String,
 	pub number: f32,
 	pub name: Option<String>,
+	pub volume: Option<f32>,
 	pub r#type: Option<String>,
 	pub created_at: Option<i64>,
 }
@@ -100,6 +101,7 @@ impl ApiChapter {
 		Chapter {
 			key: self.id.clone(),
 			title: self.name.filter(|name| !name.is_empty()),
+			volume_number: self.volume,
 			chapter_number: Some(self.number),
 			date_uploaded: self.created_at,
 			scanlators: if self.r#type.as_deref() == Some("official") {
