@@ -106,7 +106,7 @@ impl Source for WeebCentral {
 			let chapters_resp = responses
 				.next()
 				.ok_or_else(|| error!("Missing chapters response"))??;
-			(Some(details_resp.html()?), Some(chapters_resp.html()?))
+			(Some(details_resp.get_html()?), Some(chapters_resp.get_html()?))
 		} else if needs_details {
 			let html = Request::get(&manga_url)?.header("Referer", REFERER).html()?;
 			(Some(html), None)
