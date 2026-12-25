@@ -43,9 +43,9 @@
 		{
 			"id": "en.mangadot",
 			"name": "MangaDotNet",
-			"version": 22,
-			"iconURL": "icons/en.mangadot-v22.png",
-			"downloadURL": "sources/en.mangadot-v22.aix",
+			"version": 23,
+			"iconURL": "icons/en.mangadot-v23.png",
+			"downloadURL": "sources/en.mangadot-v23.aix",
 			"languages": [
 				"ar",
 				"bg",
@@ -176,9 +176,9 @@
 		{
 			"id": "en.weebcentral",
 			"name": "Weeb Central",
-			"version": 11,
-			"iconURL": "icons/en.weebcentral-v11.png",
-			"downloadURL": "sources/en.weebcentral-v11.aix",
+			"version": 12,
+			"iconURL": "icons/en.weebcentral-v12.png",
+			"downloadURL": "sources/en.weebcentral-v12.aix",
 			"languages": [
 				"en"
 			],
@@ -328,9 +328,9 @@
 		{
 			"id": "multi.mangadotnet",
 			"name": "Mangadotnet",
-			"version": 13,
-			"iconURL": "icons/multi.mangadotnet-v13.png",
-			"downloadURL": "sources/multi.mangadotnet-v13.aix",
+			"version": 14,
+			"iconURL": "icons/multi.mangadotnet-v14.png",
+			"downloadURL": "sources/multi.mangadotnet-v14.aix",
 			"languages": [
 				"ar",
 				"bg",
