@@ -176,9 +176,9 @@
 		{
 			"id": "en.weebcentral",
 			"name": "Weeb Central",
-			"version": 12,
-			"iconURL": "icons/en.weebcentral-v12.png",
-			"downloadURL": "sources/en.weebcentral-v12.aix",
+			"version": 13,
+			"iconURL": "icons/en.weebcentral-v13.png",
+			"downloadURL": "sources/en.weebcentral-v13.aix",
 			"languages": [
 				"en"
 			],
