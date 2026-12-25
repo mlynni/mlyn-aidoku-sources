@@ -1,7 +1,7 @@
 # Mihon Source Reference: Manga Ball
 
 - **Mihon Path:** `src/all/mangaball`
-- **Mihon Version Code:** `8`
+- **Mihon Version Code:** `9`
 - **Aidoku Suggested ID:** `multi.mangaball`
 - **Base URL:** https://mangaball.net
 - **Languages (42):** ar, bg, bn, ca, cs, da, de, el, en, es, fa, fi, fr, he, hi, hu, id, is, it, ja, kn, ko, ml, ms, ne, nl, no, pl, pt-BR, ro, ru, sk, sl, sq, sr, sv, ta, th, tr, uk, vi, zh

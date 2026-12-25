@@ -266,8 +266,8 @@ pub struct MangaGroup {
 pub struct MangaChapter {
 	pub id: i32,
 	pub language: Option<String>,
-	#[serde(deserialize_with = "f32_from_any_optional")]
-	pub chapter_number: Option<f32>,
+	#[serde(deserialize_with = "f64_from_any_optional")]
+	pub chapter_number: Option<f64>,
 	#[serde(deserialize_with = "f32_from_any_optional")]
 	pub volume_number: Option<f32>,
 	pub chapter_title: Option<String>,
@@ -319,7 +319,7 @@ impl From<MangaChapter> for Chapter {
 			title: value
 				.chapter_title
 				.filter(|title| !title.to_lowercase().starts_with("chapter")),
-			chapter_number: value.chapter_number,
+			chapter_number: value.chapter_number.map(|n| n as f32),
 			volume_number: value.volume_number,
 			date_uploaded: date,
 			scanlators: value
@@ -554,4 +554,76 @@ fn f32_from_any_optional<'de, D: Deserializer<'de>>(
 	}
 
 	deserializer.deserialize_any(F32Visitor)
+}
+
+fn f64_from_any_optional<'de, D: Deserializer<'de>>(
+	deserializer: D,
+) -> Result<Option<f64>, D::Error> {
+	struct F64Visitor;
+
+	impl<'de> de::Visitor<'de> for F64Visitor {
+		type Value = Option<f64>;
+
+		fn expecting(&self, formatter: &mut core::fmt::Formatter) -> core::fmt::Result {
+			formatter.write_str("a number that can be converted to f64")
+		}
+
+		fn visit_i32<E>(self, v: i32) -> Result<Self::Value, E>
+		where
+			E: Error,
+		{
+			Ok(Some(v as f64))
+		}
+
+		fn visit_i64<E>(self, v: i64) -> Result<Self::Value, E>
+		where
+			E: Error,
+		{
+			Ok(Some(v as f64))
+		}
+
+		fn visit_u32<E>(self, v: u32) -> Result<Self::Value, E>
+		where
+			E: Error,
+		{
+			Ok(Some(v as f64))
+		}
+
+		fn visit_u64<E>(self, v: u64) -> Result<Self::Value, E>
+		where
+			E: Error,
+		{
+			Ok(Some(v as f64))
+		}
+
+		fn visit_f32<E>(self, v: f32) -> Result<Self::Value, E>
+		where
+			E: Error,
+		{
+			Ok(Some(v as f64))
+		}
+
+		fn visit_f64<E>(self, v: f64) -> Result<Self::Value, E>
+		where
+			E: Error,
+		{
+			Ok(Some(v))
+		}
+
+		fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
+		where
+			E: Error,
+		{
+			v.parse::<f64>().map(Some).map_err(Error::custom)
+		}
+
+		fn visit_unit<E>(self) -> Result<Self::Value, E>
+		where
+			E: Error,
+		{
+			Ok(None)
+		}
+	}
+
+	deserializer.deserialize_any(F64Visitor)
 }

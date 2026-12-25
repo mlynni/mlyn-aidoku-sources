@@ -270,17 +270,18 @@ impl Source for Mangadotnet {
 			chapters.sort_by(|a, b| {
 				match (&a.chapter_number, &b.chapter_number) {
 					// Both volume-only: volume descending
-					(None, None) => b
+					(n, m) if n.unwrap_or(0.0) <= 0.0 && m.unwrap_or(0.0) <= 0.0 => b
 						.volume_number
 						.partial_cmp(&a.volume_number)
 						.unwrap_or(Ordering::Equal),
 
 					// Volume-only entries first
-					(None, Some(_)) => Ordering::Less,
-					(Some(_), None) => Ordering::Greater,
+					(n, _) if n.unwrap_or(0.0) <= 0.0 => Ordering::Less,
+					(_, m) if m.unwrap_or(0.0) <= 0.0 => Ordering::Greater,
 
 					// Both have chapter numbers: chapter descending
 					(Some(a_ch), Some(b_ch)) => b_ch.partial_cmp(a_ch).unwrap_or(Ordering::Equal),
+					_ => Ordering::Equal,
 				}
 			});
 

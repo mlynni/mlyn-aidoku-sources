@@ -328,9 +328,9 @@
 		{
 			"id": "multi.mangadotnet",
 			"name": "Mangadotnet",
-			"version": 14,
-			"iconURL": "icons/multi.mangadotnet-v14.png",
-			"downloadURL": "sources/multi.mangadotnet-v14.aix",
+			"version": 15,
+			"iconURL": "icons/multi.mangadotnet-v15.png",
+			"downloadURL": "sources/multi.mangadotnet-v15.aix",
 			"languages": [
 				"ar",
 				"bg",

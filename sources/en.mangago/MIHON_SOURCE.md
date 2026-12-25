@@ -1,7 +1,7 @@
 # Mihon Source Reference: Mangago
 
 - **Mihon Path:** `src/en/mangago`
-- **Mihon Version Code:** `46`
+- **Mihon Version Code:** `47`
 - **Aidoku Suggested ID:** `en.mangago`
 - **Base URL:** https://www.mangago.me
 - **Languages (1):** en
