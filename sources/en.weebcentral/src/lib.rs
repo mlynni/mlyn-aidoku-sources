@@ -1,13 +1,13 @@
 #![no_std]
 use aidoku::{
-	AidokuError, Chapter, ContentRating, DeepLinkHandler, DeepLinkResult, FilterValue, Home,
-	HomeComponent, HomeLayout, ImageRequestProvider, Listing, ListingProvider, Manga,
-	MangaPageResult, MangaStatus, MangaWithChapter, Page, PageContent, Result, Source, Viewer,
+	AidokuError, Chapter, DeepLinkHandler, DeepLinkResult, FilterValue, Home, HomeComponent,
+	HomeLayout, HomePartialResult, ImageRequestProvider, Listing, ListingProvider, Manga,
+	MangaPageResult, MangaWithChapter, Page, PageContent, Result, Source,
 	alloc::{String, Vec, borrow::ToOwned, vec},
 	imports::{
 		html::Element,
 		net::{Request, TimeUnit, set_rate_limit},
-		std::current_date,
+		std::{current_date, send_partial_result},
 	},
 	prelude::*,
 };
@@ -24,8 +24,8 @@ struct WeebCentral;
 
 impl Source for WeebCentral {
 	fn new() -> Self {
-		// Allow the 2-request [details, chapters] burst on manga open without a 1s stall.
-		set_rate_limit(2, 1, TimeUnit::Seconds);
+		// Allow burst requests (browse -> details + chapters + optional cover HEAD) without stalling.
+		set_rate_limit(5, 1, TimeUnit::Seconds);
 		Self
 	}
 
@@ -46,7 +46,7 @@ impl Source for WeebCentral {
 			filter::get_filters(query, filters)
 		);
 
-		let html = Request::get(&url)?.html()?;
+		let html = Request::get(&url)?.header("Referer", REFERER).html()?;
 
 		let entries = html
 			.select("article:has(section)")
@@ -67,10 +67,66 @@ impl Source for WeebCentral {
 						let url = title_element.attr("abs:href")?;
 						let key = url.strip_prefix(BASE_URL).map(String::from)?;
 
+						let info_section = element.select("section").and_then(|s| s.last());
+						let authors = info_section.as_ref().and_then(|info| {
+							let list: Vec<String> = info
+								.select("div:has(strong:contains(Author)) a")
+								.map(|els| {
+									els.filter_map(|el| {
+										el.text()
+											.map(|t| String::from(t.trim()))
+											.filter(|t| !t.is_empty())
+									})
+									.collect()
+								})
+								.unwrap_or_default();
+							(!list.is_empty()).then_some(list)
+						});
+						let status = info_section
+							.as_ref()
+							.and_then(|info| {
+								info.select_first("div:has(strong:contains(Status)) span")
+							})
+							.and_then(|el| el.text())
+							.map(|s| helper::parse_status(&s))
+							.unwrap_or_default();
+						let type_str = info_section
+							.as_ref()
+							.and_then(|info| {
+								info.select_first("div:has(strong:contains(Type)) span")
+							})
+							.and_then(|el| el.text())
+							.map(|t| String::from(t.trim()))
+							.unwrap_or_default();
+						let mut tags_vec: Vec<String> = info_section
+							.as_ref()
+							.and_then(|info| info.select("div:has(strong:contains(Tag)) span"))
+							.map(|els| {
+								els.filter_map(|el| {
+									el.text().map(|t| {
+										String::from(t.trim().trim_end_matches(',').trim())
+									})
+								})
+								.filter(|t| !t.is_empty())
+								.collect()
+							})
+							.unwrap_or_default();
+						if !type_str.is_empty() && !tags_vec.iter().any(|t| t == &type_str) {
+							tags_vec.push(type_str.clone());
+						}
+						let content_rating = helper::parse_content_rating(&tags_vec);
+						let viewer = helper::parse_viewer(&type_str);
+						let tags = (!tags_vec.is_empty()).then_some(tags_vec);
+
 						Some(Manga {
 							key,
 							title,
 							cover,
+							authors,
+							tags,
+							status,
+							content_rating,
+							viewer,
 							..Default::default()
 						})
 					})
@@ -96,28 +152,71 @@ impl Source for WeebCentral {
 		let chapters_url = helper::full_chapter_list_url(BASE_URL, &manga.key);
 		let refresh_cover = helper::is_metadata_refresh(&manga);
 
-		let (details_html, chapters_html) = if needs_details && needs_chapters {
-			let details_req = Request::get(&manga_url)?.header("Referer", REFERER);
-			let chapters_req = Request::get(&chapters_url)?.header("Referer", REFERER);
-			let mut responses = Request::send_all([details_req, chapters_req]).into_iter();
-			let details_resp = responses
-				.next()
-				.ok_or_else(|| error!("Missing details response"))??;
-			let chapters_resp = responses
-				.next()
-				.ok_or_else(|| error!("Missing chapters response"))??;
-			(Some(details_resp.get_html()?), Some(chapters_resp.get_html()?))
-		} else if needs_details {
-			let html = Request::get(&manga_url)?.header("Referer", REFERER).html()?;
-			(Some(html), None)
-		} else if needs_chapters {
-			let html = Request::get(&chapters_url)?
-				.header("Referer", REFERER)
-				.html()?;
-			(None, Some(html))
+		let mut requests: Vec<Request> = Vec::new();
+		let details_idx = if needs_details {
+			let idx = requests.len();
+			requests.push(Request::get(&manga_url)?.header("Referer", REFERER));
+			Some(idx)
 		} else {
-			(None, None)
+			None
 		};
+		let chapters_idx = if needs_chapters {
+			let idx = requests.len();
+			requests.push(Request::get(&chapters_url)?.header("Referer", REFERER));
+			Some(idx)
+		} else {
+			None
+		};
+		let cover_head_idx = if needs_details
+			&& refresh_cover
+			&& let Some(existing) = manga.cover.as_deref()
+			&& let Ok(req) = Request::head(helper::cache_bust_cover_url(
+				helper::strip_query(existing),
+				current_date(),
+			)) {
+			let idx = requests.len();
+			requests.push(req.header("Referer", REFERER));
+			Some(idx)
+		} else {
+			None
+		};
+
+		let mut details_html = None;
+		let mut chapters_html = None;
+		let mut cover_version = None;
+
+		if requests.len() == 1 {
+			let resp = requests.pop().unwrap().send()?;
+			if details_idx.is_some() {
+				details_html = Some(resp.get_html()?);
+			} else if chapters_idx.is_some() {
+				chapters_html = Some(resp.get_html()?);
+			}
+		} else if !requests.is_empty() {
+			let mut responses: Vec<_> = Request::send_all(requests).into_iter().map(Some).collect();
+			if let Some(idx) = details_idx {
+				let resp = responses[idx]
+					.take()
+					.ok_or_else(|| error!("Missing details response"))??;
+				details_html = Some(resp.get_html()?);
+			}
+			if let Some(idx) = chapters_idx {
+				let resp = responses[idx]
+					.take()
+					.ok_or_else(|| error!("Missing chapters response"))??;
+				chapters_html = Some(resp.get_html()?);
+			}
+			if let Some(idx) = cover_head_idx
+				&& let Some(Ok(resp)) = responses[idx].take()
+			{
+				cover_version = resp
+					.get_header("etag")
+					.or_else(|| resp.get_header("ETag"))
+					.or_else(|| resp.get_header("last-modified"))
+					.or_else(|| resp.get_header("Last-Modified"))
+					.and_then(|v| helper::sanitize_version_token(&v));
+			}
+		}
 
 		if let Some(html) = details_html {
 
@@ -139,13 +238,20 @@ impl Source for WeebCentral {
 			manga.title = get_text(&title_element, "h1")
 				.map(helper::clean_title_if_needed)
 				.unwrap_or(manga.title);
-			manga.cover = helper::source_img(&info_element).map(|u| {
-				if refresh_cover {
-					helper::cache_bust_cover_url(&u, current_date())
-				} else {
-					u
-				}
-			});
+			let fresh_cover = helper::source_img(&info_element);
+			manga.cover = fresh_cover
+				.map(|u| {
+					if refresh_cover {
+						helper::resolve_refreshed_cover_url(
+							manga.cover.as_deref(),
+							&u,
+							cover_version.as_deref(),
+						)
+					} else {
+						u
+					}
+				})
+				.or(manga.cover);
 			manga.authors = info_element
 				.select("ul > li:has(strong:contains(Author)) > span > a")
 				.map(|els| els.filter_map(|el| el.text()).collect::<Vec<String>>());
@@ -217,32 +323,14 @@ impl Source for WeebCentral {
 				.and_then(|x| x.text())
 				.unwrap_or_default();
 
-			manga.status = match status_str.as_str() {
-				"Complete" => MangaStatus::Completed,
-				"Ongoing" => MangaStatus::Ongoing,
-				"Hiatus" => MangaStatus::Hiatus,
-				"Canceled" => MangaStatus::Cancelled,
-				_ => MangaStatus::Unknown,
-			};
+			manga.status = helper::parse_status(&status_str);
 
 			let tags = manga.tags.as_deref().unwrap_or(&[]);
-			manga.content_rating = if tags
-				.iter()
-				.any(|e| matches!(e.as_str(), "Adult" | "Hentai" | "Mature"))
-			{
-				ContentRating::NSFW
-			} else if tags.iter().any(|e| e == "Ecchi") {
-				ContentRating::Suggestive
-			} else {
-				ContentRating::Safe
-			};
+			manga.content_rating = helper::parse_content_rating(tags);
 
 			let type_str =
 				get_text(&info_element, "ul > li:has(strong:contains(Type)) a").unwrap_or_default();
-			manga.viewer = match type_str.as_str() {
-				"Manhua" | "Manhwa" => Viewer::Webtoon,
-				_ => Viewer::RightToLeft,
-			};
+			manga.viewer = helper::parse_viewer(&type_str);
 
 		}
 
@@ -324,7 +412,7 @@ impl Source for WeebCentral {
 			"{BASE_URL}{}/images?is_prev=False&reading_style=long_strip",
 			chapter.key
 		);
-		let html = Request::get(url)?.html()?;
+		let html = Request::get(url)?.header("Referer", REFERER).html()?;
 
 		let pages = html
 			.select("section[x-data*=scroll] > img")
@@ -366,7 +454,9 @@ impl ListingProvider for WeebCentral {
 				}],
 			),
 			"hot" => {
-				let html = Request::get(format!("{BASE_URL}/hot-updates"))?.html()?;
+				let html = Request::get(format!("{BASE_URL}/hot-updates"))?
+					.header("Referer", REFERER)
+					.html()?;
 
 				let entries = html
 					.select("article:not(.hidden)")
@@ -405,7 +495,27 @@ impl ListingProvider for WeebCentral {
 
 impl Home for WeebCentral {
 	fn get_home(&self) -> Result<HomeLayout> {
-		let html = Request::get(BASE_URL)?.html()?;
+		send_partial_result(&HomePartialResult::Layout(HomeLayout {
+			components: vec![
+				HomeComponent {
+					title: Some("Hot Updates".into()),
+					subtitle: None,
+					value: aidoku::HomeComponentValue::empty_manga_chapter_list(),
+				},
+				HomeComponent {
+					title: Some("Latest Updates".into()),
+					subtitle: None,
+					value: aidoku::HomeComponentValue::empty_manga_chapter_list(),
+				},
+				HomeComponent {
+					title: Some("Recommendations".into()),
+					subtitle: None,
+					value: aidoku::HomeComponentValue::empty_scroller(),
+				},
+			],
+		}));
+
+		let html = Request::get(BASE_URL)?.header("Referer", REFERER).html()?;
 
 		fn parse_manga_with_chapter(el: &Element) -> Option<MangaWithChapter> {
 			let mut links = el.select("a")?;
@@ -419,8 +529,11 @@ impl Home for WeebCentral {
 				.attr("href")?
 				.trim_start_matches(BASE_URL)
 				.into();
-			let cover = el.select_first("img")?.attr("src");
-			let title = el.select_first(".text-lg")?.text()?;
+			let cover = helper::source_img(el);
+			let title = el
+				.select_first(".text-lg")?
+				.text()
+				.map(helper::clean_title_if_needed)?;
 			let chapter_number = chapter_link
 				.select_first("div.flex > span")?
 				.text()
@@ -454,8 +567,11 @@ impl Home for WeebCentral {
 				.attr("href")?
 				.trim_start_matches(BASE_URL)
 				.into();
-			let cover = el.select_first("img")?.attr("src");
-			let title = el.select_first(".text-lg")?.text()?;
+			let cover = helper::source_img(el);
+			let title = el
+				.select_first(".text-lg")?
+				.text()
+				.map(helper::clean_title_if_needed)?;
 			Some(Manga {
 				key,
 				title,

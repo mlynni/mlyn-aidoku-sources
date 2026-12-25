@@ -40,7 +40,7 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 | MangaNelo | `en.manganelo` | `v4` | `en` | `0.7.1` | https://www.nelomanga.net | Шаблон `mangabox` |
 | MangaPill | `en.mangapill` | `v4` | `en` | `0.7.1` | https://mangapill.com | Порт на Rust із Mihon Kotlin |
 | Toonily | `en.toonily` | `v11` | `en` | `0.8.3` | https://toonily.com | Оновлений шаблон `madara` (18+) |
-| Weeb Central | `en.weebcentral` | `v12` | `en` | `0.7.1` | https://weebcentral.com | Пошук, фільтри, паралельне відкриття та оновлення обкладинок |
+| Weeb Central | `en.weebcentral` | `v13` | `en` | `0.7.1` | https://weebcentral.com | Єдині обкладинки, метадані в картках, скелетон Home та ETag-оновлення |
 
 > **Примітка для Comix:** активні дзеркала — `https://comix.li`, `https://comix.st` та `https://comix.ws` (старий `comix.to` автоматично мігрує на `comix.li`, а новий домен підтягується з `https://mycomix.info`). Перемкнути дзеркало або оновити список з хабу можна у **Comix → Settings → Connection**; пункт **Verify** потрібен лише якщо сайт сам запросив перевірку.
 

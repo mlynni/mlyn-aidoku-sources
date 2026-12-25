@@ -40,7 +40,7 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 | MangaNelo | `en.manganelo` | `v4` | `en` | `0.7.1` | https://www.nelomanga.net | `mangabox` template |
 | MangaPill | `en.mangapill` | `v4` | `en` | `0.7.1` | https://mangapill.com | Rust port from Mihon Kotlin source |
 | Toonily | `en.toonily` | `v11` | `en` | `0.8.3` | https://toonily.com | Updated `madara` template (18+) |
-| Weeb Central | `en.weebcentral` | `v12` | `en` | `0.7.1` | https://weebcentral.com | Full catalog, filters, parallel open & cover cache-busting on refresh |
+| Weeb Central | `en.weebcentral` | `v13` | `en` | `0.7.1` | https://weebcentral.com | Full catalog, unified covers, card metadata prefill, Home skeleton & ETag cover refresh |
 
 > **Comix note:** Active mirrors are `https://comix.li`, `https://comix.st`, and `https://comix.ws` (old `comix.to` auto-migrates and detects domain changes from `https://mycomix.info`). Switch mirrors or update from the hub in **Comix → Settings → Connection**; use **Verify** only if Comix explicitly asks for verification.
 

@@ -146,15 +146,15 @@
 			"name": "Weeb Central",
 			"mihonPath": "src/en/weebcentral",
 			"aidokuPath": "sources/en.weebcentral",
-			"version": 12,
+			"version": 13,
 			"languages": [
 				"en"
 			],
 			"contentRating": 1,
 			"baseURL": "https://weebcentral.com",
 			"minAppVersion": "0.7.1",
-			"packageFile": "en.weebcentral-v12.aix",
-			"iconFile": "en.weebcentral-v12.png",
+			"packageFile": "en.weebcentral-v13.aix",
+			"iconFile": "en.weebcentral-v13.png",
 			"status": "ready",
 			"lastMihonCommit": "755aba3059995425eeab7353ea83990c944e5032",
 			"lastAidokuCommit": "4f8922e1c939285ce6687e4af225d22d0deec093",
