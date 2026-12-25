@@ -7,7 +7,7 @@ use aidoku::{
 	imports::{
 		html::Element,
 		net::{Request, TimeUnit, set_rate_limit},
-		std::{current_date, send_partial_result},
+		std::current_date,
 	},
 	prelude::*,
 };
@@ -24,9 +24,8 @@ struct WeebCentral;
 
 impl Source for WeebCentral {
 	fn new() -> Self {
-		// 1 request per second
-		// note: it may need to be adjusted (https://github.com/keiyoushi/extensions-source/pull/13628)
-		set_rate_limit(1, 1, TimeUnit::Seconds);
+		// Allow the 2-request [details, chapters] burst on manga open without a 1s stall.
+		set_rate_limit(2, 1, TimeUnit::Seconds);
 		Self
 	}
 
@@ -94,11 +93,33 @@ impl Source for WeebCentral {
 		needs_chapters: bool,
 	) -> Result<Manga> {
 		let manga_url = format!("{BASE_URL}{}", manga.key);
+		let chapters_url = helper::full_chapter_list_url(BASE_URL, &manga.key);
+		let refresh_cover = helper::is_metadata_refresh(&manga);
 
-		if needs_details {
-			let html = Request::get(&manga_url)?
+		let (details_html, chapters_html) = if needs_details && needs_chapters {
+			let details_req = Request::get(&manga_url)?.header("Referer", REFERER);
+			let chapters_req = Request::get(&chapters_url)?.header("Referer", REFERER);
+			let mut responses = Request::send_all([details_req, chapters_req]).into_iter();
+			let details_resp = responses
+				.next()
+				.ok_or_else(|| error!("Missing details response"))??;
+			let chapters_resp = responses
+				.next()
+				.ok_or_else(|| error!("Missing chapters response"))??;
+			(Some(details_resp.html()?), Some(chapters_resp.html()?))
+		} else if needs_details {
+			let html = Request::get(&manga_url)?.header("Referer", REFERER).html()?;
+			(Some(html), None)
+		} else if needs_chapters {
+			let html = Request::get(&chapters_url)?
 				.header("Referer", REFERER)
 				.html()?;
+			(None, Some(html))
+		} else {
+			(None, None)
+		};
+
+		if let Some(html) = details_html {
 
 			let (info_element, title_element) = html
 				.select("section[x-data] > section")
@@ -118,8 +139,13 @@ impl Source for WeebCentral {
 			manga.title = get_text(&title_element, "h1")
 				.map(helper::clean_title_if_needed)
 				.unwrap_or(manga.title);
-			manga.cover = helper::source_img(&info_element)
-				.map(|u| helper::cache_bust_cover_url(&u, current_date()));
+			manga.cover = helper::source_img(&info_element).map(|u| {
+				if refresh_cover {
+					helper::cache_bust_cover_url(&u, current_date())
+				} else {
+					u
+				}
+			});
 			manga.authors = info_element
 				.select("ul > li:has(strong:contains(Author)) > span > a")
 				.map(|els| els.filter_map(|el| el.text()).collect::<Vec<String>>());
@@ -218,17 +244,9 @@ impl Source for WeebCentral {
 				_ => Viewer::RightToLeft,
 			};
 
-			if needs_chapters {
-				send_partial_result(&manga);
-			}
 		}
 
-		if needs_chapters {
-			let url = helper::full_chapter_list_url(BASE_URL, &manga.key);
-
-			let html = Request::get(&url)?
-				.header("Referer", REFERER)
-				.html()?;
+		if let Some(html) = chapters_html {
 
 			manga.chapters = html.select("div[x-data]").map(|elements| {
 				let elements_vec: Vec<Element> = elements.collect();

@@ -63,7 +63,7 @@
 			{
 				"type": "login",
 				"method": "web",
-				"url": "https://mangadot.net/login?redirect=/",
+				"url": "https://mangadot.to/login?redirect=/",
 				"key": "login",
 				"title": "Login",
 				"logoutTitle": "Logout",
@@ -169,7 +169,7 @@
 			{
 				"type": "login",
 				"method": "web",
-				"url": "https://mangadot.net",
+				"url": "https://mangadot.to",
 				"key": "cloudflare",
 				"title": "Resolve Cloudflare",
 				"logoutTitle": "Retry Resolve Cloudflare",

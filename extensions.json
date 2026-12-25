@@ -146,15 +146,15 @@
 			"name": "Weeb Central",
 			"mihonPath": "src/en/weebcentral",
 			"aidokuPath": "sources/en.weebcentral",
-			"version": 11,
+			"version": 12,
 			"languages": [
 				"en"
 			],
 			"contentRating": 1,
 			"baseURL": "https://weebcentral.com",
 			"minAppVersion": "0.7.1",
-			"packageFile": "en.weebcentral-v11.aix",
-			"iconFile": "en.weebcentral-v11.png",
+			"packageFile": "en.weebcentral-v12.aix",
+			"iconFile": "en.weebcentral-v12.png",
 			"status": "ready",
 			"lastMihonCommit": "755aba3059995425eeab7353ea83990c944e5032",
 			"lastAidokuCommit": "4f8922e1c939285ce6687e4af225d22d0deec093",
@@ -279,7 +279,7 @@
 			"name": "MangaDotNet",
 			"mihonPath": "src/all/mangadotnet",
 			"aidokuPath": "sources/en.mangadot",
-			"version": 22,
+			"version": 23,
 			"languages": [
 				"ar",
 				"bg",
@@ -328,19 +328,20 @@
 			"contentRating": 1,
 			"baseURL": "https://mangadot.to",
 			"minAppVersion": "0.8.3",
-			"packageFile": "en.mangadot-v22.aix",
-			"iconFile": "en.mangadot-v22.png",
+			"packageFile": "en.mangadot-v23.aix",
+			"iconFile": "en.mangadot-v23.png",
 			"status": "ready",
 			"lastMihonCommit": "8d39d0ce0b310a44376d41c8d9ea0cbe668f3223",
 			"lastAidokuCommit": null,
-			"autoSync": true
+			"autoSync": true,
+			"customRust": true
 		},
 		{
 			"id": "multi.mangadotnet",
 			"name": "Mangadotnet",
 			"mihonPath": "src/all/mangadotnet",
 			"aidokuPath": "sources/multi.mangadotnet",
-			"version": 13,
+			"version": 14,
 			"languages": [
 				"ar",
 				"bg",
@@ -389,12 +390,13 @@
 			"contentRating": 1,
 			"baseURL": "https://mangadot.to",
 			"minAppVersion": "0.9.0",
-			"packageFile": "multi.mangadotnet-v13.aix",
-			"iconFile": "multi.mangadotnet-v13.png",
+			"packageFile": "multi.mangadotnet-v14.aix",
+			"iconFile": "multi.mangadotnet-v14.png",
 			"status": "ready",
 			"lastMihonCommit": "8d39d0ce0b310a44376d41c8d9ea0cbe668f3223",
 			"lastAidokuCommit": "4bbc63f971d0eca38dd071ae7fb48b67addb8124",
-			"autoSync": true
+			"autoSync": true,
+			"customRust": true
 		},
 		{
 			"id": "en.mangabat",

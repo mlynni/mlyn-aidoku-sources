@@ -31,16 +31,16 @@ https://raw.githubusercontent.com/mlynni/mlyn-aidoku-sources/gh-pages/index.min.
 | Mangaball | `multi.mangaball` | `v19` | 34 languages (incl. `uk`) | `0.7.1` | https://mangaball.net | Multi-CDN poster fallback & `.512.jpg` cover optimization |
 | MangaBat | `en.mangabat` | `v9` | `en` | `0.7.1` | https://www.mangabats.com | `mangabox` template |
 | MangaDex | `multi.mangadex` | `v19` | 54 languages (incl. `uk`, `en`) | `0.7.1` | https://mangadex.org | Public API |
-| MangaDotNet | `en.mangadot` | `v22` | 43 languages (incl. `uk`) | `0.8.3` | https://mangadot.to | Single-group chapter deduplication |
-| Mangadotnet | `multi.mangadotnet` | `v13` | 43 languages (incl. `uk`) | `0.9.0` | https://mangadot.to | Aidoku 0.9.0+ variant |
-| MangaFire | `multi.mangafire` | `v16` | 7 languages | `0.8.4` | https://mangafire.to | Multi-language catalog (`/api/v2` dynamic keys via WebView + AES-256-GCM) |
+| MangaDotNet | `en.mangadot` | `v23` | 43 languages (incl. `uk`) | `0.8.3` | https://mangadot.to | Single-group chapter deduplication & CF HTML warmup |
+| Mangadotnet | `multi.mangadotnet` | `v14` | 43 languages (incl. `uk`) | `0.9.0` | https://mangadot.to | Aidoku 0.9.0+ variant with CF HTML warmup |
+| MangaFire | `multi.mangafire` | `v17` | 7 languages | `0.8.4` | https://mangafire.to | Multi-language catalog (`/api/v2` dynamic keys via WebView + AES-256-GCM) |
 | Mangago | `en.mangago` | `v5` | `en` | `0.7.1` | https://www.mangago.me | 18+ / NSFW |
 | MangaKakalot | `en.mangakakalot` | `v7` | `en` | `0.7.1` | https://www.mangakakalove.com | `mangabox` template |
 | MangaNato | `en.manganato` | `v8` | `en` | `0.7.1` | https://www.manganato.gg | `mangabox` template |
 | MangaNelo | `en.manganelo` | `v4` | `en` | `0.7.1` | https://www.nelomanga.net | `mangabox` template |
 | MangaPill | `en.mangapill` | `v4` | `en` | `0.7.1` | https://mangapill.com | Rust port from Mihon Kotlin source |
 | Toonily | `en.toonily` | `v11` | `en` | `0.8.3` | https://toonily.com | Updated `madara` template (18+) |
-| Weeb Central | `en.weebcentral` | `v11` | `en` | `0.7.1` | https://weebcentral.com | Full catalog, filters & cover cache-busting on refresh |
+| Weeb Central | `en.weebcentral` | `v12` | `en` | `0.7.1` | https://weebcentral.com | Full catalog, filters, parallel open & cover cache-busting on refresh |
 
 > **Comix note:** Active mirrors are `https://comix.li`, `https://comix.st`, and `https://comix.ws` (old `comix.to` auto-migrates and detects domain changes from `https://mycomix.info`). Switch mirrors or update from the hub in **Comix → Settings → Connection**; use **Verify** only if Comix explicitly asks for verification.
 

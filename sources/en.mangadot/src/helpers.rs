@@ -1,4 +1,4 @@
-use crate::settings::get_cloudflare_cookie;
+use crate::settings::{cf_warmed_at, clear_cloudflare_cookie, get_cloudflare_cookie, set_cf_warmed_at};
 use crate::{
 	BASE_URL, CLOUDFLARE_COOKIE_KEY, LOGIN_COOKIE_KEY, models::MangaChapter, models::PageContainer,
 	models::UserProfile, settings::get_deduped_group_list, settings::get_login_cookie,
@@ -9,16 +9,30 @@ use aidoku::{
 		string::{String, ToString},
 		vec::Vec,
 	},
-	imports::net::{Request, Response},
+	imports::{
+		net::{Request, Response},
+		std::current_date,
+	},
 	prelude::*,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 const CF_CHALLENGE_ERROR_MESSAGE: &str = "Response returned CF challenge page instead of JSON data. If problem persist, please clear the source cache and use the Resolve Cloudflare button instead.";
+const CF_WARM_TTL_SECS: i64 = 300;
 
-fn create_request_get(url: &str) -> Result<Request> {
-	let mut request = Request::get(url)?;
+fn is_warm_at(saved_at: Option<i64>, now: i64) -> bool {
+	let Some(at) = saved_at else {
+		return false;
+	};
+	(now - at) >= 0 && (now - at) < CF_WARM_TTL_SECS
+}
+
+pub fn mark_cf_warm() {
+	set_cf_warmed_at(Some(current_date()));
+}
+
+fn attach_cookies(mut request: Request) -> Request {
 	let mut cookies = Vec::<String>::new();
 
 	if let Some(token) = get_login_cookie() {
@@ -33,7 +47,65 @@ fn create_request_get(url: &str) -> Result<Request> {
 		request = request.header("Cookie", &cookies.join(";"));
 	}
 
-	Ok(request)
+	request
+}
+
+fn create_request_get(url: &str) -> Result<Request> {
+	Ok(attach_cookies(
+		Request::get(url)?
+			.header("Accept", "application/json")
+			.header("Referer", &format!("{BASE_URL}/")),
+	))
+}
+
+fn create_html_request_get(url: &str) -> Result<Request> {
+	Ok(attach_cookies(
+		Request::get(url)?
+			.header(
+				"Accept",
+				"text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+			)
+			.header("Referer", &format!("{BASE_URL}/")),
+	))
+}
+
+fn is_cf_challenge(response: &Response) -> bool {
+	response
+		.get_header("cf-mitigated")
+		.is_some_and(|value| value.eq_ignore_ascii_case("challenge"))
+		|| response.status_code() == 403
+}
+
+/// Warms Cloudflare via the HTML homepage (`GET /`) so Aidoku's CloudflareHandler
+/// never opens a raw JSON `/api/*` endpoint in a WebView popup.
+pub fn ensure_cf_ready() -> Result<()> {
+	if is_warm_at(cf_warmed_at(), current_date()) {
+		return Ok(());
+	}
+	let resp = create_html_request_get(&format!("{BASE_URL}/"))?.send()?;
+	let status = resp.status_code();
+	if (200..400).contains(&status) && !is_cf_challenge(&resp) {
+		mark_cf_warm();
+		return Ok(());
+	}
+	if is_cf_challenge(&resp) || status == 503 {
+		clear_cloudflare_cookie();
+		bail!("{CF_CHALLENGE_ERROR_MESSAGE}");
+	}
+	bail!("Response Error: {status}")
+}
+
+fn fetch_with_cf_retry(url: &str) -> Result<Response> {
+	ensure_cf_ready()?;
+	let mut response = create_request_get(url)?.send()?;
+	if is_cf_challenge(&response) {
+		clear_cloudflare_cookie();
+		ensure_cf_ready()?;
+		response = create_request_get(url)?.send()?;
+	}
+	response_is_ok(&response)?;
+	mark_cf_warm();
+	Ok(response)
 }
 
 fn response_is_ok(response: &Response) -> Result<()> {
@@ -62,9 +134,7 @@ pub fn get_json_data<T>(url: &str) -> Result<T>
 where
 	T: DeserializeOwned,
 {
-	let request = create_request_get(url)?;
-	let response = request.send()?;
-	response_is_ok(&response)?;
+	let response = fetch_with_cf_retry(url)?;
 	response.get_json_owned::<T>()
 }
 
@@ -72,9 +142,7 @@ pub fn get_page_container_json_data<T>(url: &str) -> Result<T>
 where
 	T: DeserializeOwned,
 {
-	let request = create_request_get(url)?;
-	let response = request.send()?;
-	response_is_ok(&response)?;
+	let response = fetch_with_cf_retry(url)?;
 	handle_page_container_json_data_response(&response)
 }
 
@@ -179,7 +247,7 @@ fn resolve_ptr_table_json(table: &[Value], index: usize) -> Result<Value> {
 
 pub fn is_logged_in() -> bool {
 	get_login_cookie().is_some_and(|_| {
-		get_json_data::<UserProfile>("https://mangadot.net/api/profile")
+		get_json_data::<UserProfile>(&format!("{BASE_URL}/api/profile"))
 			.is_ok_and(|user_profile| user_profile.profile.is_some_and(|p| p.id.is_some()))
 	})
 }
@@ -391,4 +459,23 @@ pub fn build_dedupe_chapters(input: Vec<MangaChapter>) -> Vec<MangaChapter> {
 		&get_deduped_group_list(),
 		&group_frequency_map,
 	)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn cf_warm_window_checks_ttl() {
+		assert!(is_warm_at(Some(1_000), 1_299));
+		assert!(!is_warm_at(Some(1_000), 1_300));
+		assert!(!is_warm_at(Some(1_200), 1_100));
+		assert!(!is_warm_at(None, 1_200));
+	}
+
+	#[test]
+	fn base_url_join_normalizes_leading_slash() {
+		assert_eq!(base_url_join("/img/1.jpg"), "https://mangadot.to/img/1.jpg");
+		assert_eq!(base_url_join("img/1.jpg"), "https://mangadot.to/img/1.jpg");
+	}
 }

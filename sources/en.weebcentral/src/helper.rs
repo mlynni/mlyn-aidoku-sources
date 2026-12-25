@@ -82,6 +82,13 @@ pub fn has_season_prefix(title: &str) -> bool {
 	false
 }
 
+pub fn is_metadata_refresh(manga: &aidoku::Manga) -> bool {
+	manga.url.is_some()
+		|| manga.description.is_some()
+		|| manga.tags.is_some()
+		|| manga.authors.is_some()
+}
+
 pub fn cache_bust_cover_url(url: &str, timestamp: i64) -> String {
 	let (base, query) = match url.split_once('?') {
 		Some((b, q)) => (b, Some(q)),
@@ -169,5 +176,32 @@ mod tests {
 			),
 			"https://weebcentral.com/series/01J76XY7E9FNDZ1DBBM6PBJPFK/full-chapter-list"
 		);
+	}
+
+	#[test]
+	fn is_metadata_refresh_distinguishes_card_from_loaded_manga() {
+		let card = aidoku::Manga {
+			key: "/series/01ABC/Test".into(),
+			title: "Test".into(),
+			cover: Some("https://temp.compsci88.com/cover/normal/01ABC.webp".into()),
+			..Default::default()
+		};
+		assert!(!is_metadata_refresh(&card));
+
+		let mut with_url = card.clone();
+		with_url.url = Some("https://weebcentral.com/series/01ABC/Test".into());
+		assert!(is_metadata_refresh(&with_url));
+
+		let mut with_desc = card.clone();
+		with_desc.description = Some("Synopsis".into());
+		assert!(is_metadata_refresh(&with_desc));
+
+		let mut with_tags = card.clone();
+		with_tags.tags = Some(aidoku::alloc::vec!["Romance".into()]);
+		assert!(is_metadata_refresh(&with_tags));
+
+		let mut with_authors = card;
+		with_authors.authors = Some(aidoku::alloc::vec!["Author".into()]);
+		assert!(is_metadata_refresh(&with_authors));
 	}
 }

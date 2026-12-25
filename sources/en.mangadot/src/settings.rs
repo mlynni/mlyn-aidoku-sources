@@ -16,6 +16,7 @@ const SHOW_TAGS_IN_MANGA_PAGE: &str = "showTagsInGenreList";
 
 pub const LOGIN_KEY: &str = "login";
 pub const CLOUDFLARE_KEY: &str = "cloudflare";
+const CF_WARMED_AT_KEY: &str = "cfWarmedAt";
 
 const DEDUPED_GROUP_KEY: &str = "deduplicateGroupList";
 pub const NOTIFICATION_RESET_DEDUPED_GROUP_KEY: &str = "resetDeduplicateGroupList";
@@ -55,6 +56,25 @@ pub fn get_cloudflare_cookie() -> Option<String> {
 	defaults_get_map(CLOUDFLARE_KEY)?
 		.get(CLOUDFLARE_COOKIE_KEY)
 		.cloned()
+}
+
+pub fn clear_cloudflare_cookie() {
+	defaults_set(CLOUDFLARE_KEY, DefaultValue::Null);
+	defaults_set(CF_WARMED_AT_KEY, DefaultValue::Null);
+}
+
+pub fn cf_warmed_at() -> Option<i64> {
+	defaults_get::<String>(CF_WARMED_AT_KEY).and_then(|s| s.parse::<i64>().ok())
+}
+
+pub fn set_cf_warmed_at(ts: Option<i64>) {
+	match ts {
+		Some(v) => defaults_set(
+			CF_WARMED_AT_KEY,
+			DefaultValue::String(aidoku::alloc::format!("{v}")),
+		),
+		None => defaults_set(CF_WARMED_AT_KEY, DefaultValue::Null),
+	}
 }
 
 pub fn get_deduped_group_list() -> Vec<String> {

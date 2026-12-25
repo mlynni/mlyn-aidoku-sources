@@ -655,7 +655,11 @@ impl WebLoginHandler for Mangadotnet {
 		if key == LOGIN_KEY {
 			Ok(cookies.contains_key(LOGIN_COOKIE_KEY))
 		} else if key == CLOUDFLARE_KEY {
-			Ok(cookies.contains_key(CLOUDFLARE_COOKIE_KEY))
+			let ok = cookies.contains_key(CLOUDFLARE_COOKIE_KEY);
+			if ok {
+				mark_cf_warm();
+			}
+			Ok(ok)
 		} else {
 			Ok(false)
 		}
