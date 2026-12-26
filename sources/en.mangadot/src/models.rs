@@ -158,6 +158,8 @@ pub struct MangaItem {
 	pub content_rating: Option<String>,
 	#[serde(deserialize_with = "bool_from_any")]
 	pub is_adult: bool,
+	pub mangaupdates_id: Option<String>,
+	pub anime_planet_id: Option<String>,
 	pub description: Option<String>,
 	pub genres: Option<Vec<String>>,
 	pub tags: Option<Vec<MangaItemTag>>,
@@ -215,11 +217,11 @@ impl From<MangaItem> for Manga {
 			description: value.description,
 			url: Some(format!("{BASE_URL}/manga/{}", value.id)),
 			tags: Some(new_tags),
-			status: match value.status.as_str() {
-				"Ongoing" => MangaStatus::Ongoing,
-				"Completed" => MangaStatus::Completed,
-				"Cancelled" => MangaStatus::Cancelled,
-				"Hiatus" => MangaStatus::Hiatus,
+			status: match value.status.to_lowercase().as_str() {
+				"ongoing" => MangaStatus::Ongoing,
+				"completed" => MangaStatus::Completed,
+				"cancelled" => MangaStatus::Cancelled,
+				"hiatus" => MangaStatus::Hiatus,
 				_ => MangaStatus::Unknown,
 			},
 			content_rating: if value.is_adult {
@@ -229,10 +231,11 @@ impl From<MangaItem> for Manga {
 					.content_rating
 					.map_or(
 						ContentRating::Unknown,
-						|content_rating| match content_rating.as_str() {
+						|content_rating| match content_rating.to_lowercase().as_str() {
 							"safe" => ContentRating::Safe,
 							"suggestive" => ContentRating::Suggestive,
-							"erotica" => ContentRating::Suggestive,
+							"erotica" => ContentRating::NSFW,
+							"pornographic" => ContentRating::NSFW,
 							_ => ContentRating::Unknown,
 						},
 					)

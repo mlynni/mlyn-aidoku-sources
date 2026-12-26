@@ -20,7 +20,7 @@
 			"iconFile": "en.atsumaru-v17.png",
 			"status": "ready",
 			"autoSync": true,
-			"lastMihonCommit": "27bc68380dcd019dbd5843a8521aed81f615ad2a",
+			"lastMihonCommit": "644306a9673491c00e69eddc6f30100570ea5e77",
 			"lastAidokuCommit": "9d5cd7263679bafa73021fae3f75d850a870d19f"
 		},
 		{
@@ -279,7 +279,7 @@
 			"name": "MangaDotNet",
 			"mihonPath": "src/all/mangadotnet",
 			"aidokuPath": "sources/en.mangadot",
-			"version": 23,
+			"version": 24,
 			"languages": [
 				"ar",
 				"bg",
@@ -328,10 +328,10 @@
 			"contentRating": 1,
 			"baseURL": "https://mangadot.to",
 			"minAppVersion": "0.8.3",
-			"packageFile": "en.mangadot-v23.aix",
-			"iconFile": "en.mangadot-v23.png",
+			"packageFile": "en.mangadot-v24.aix",
+			"iconFile": "en.mangadot-v24.png",
 			"status": "ready",
-			"lastMihonCommit": "4d812abb4cc36375b9cedad93c733d7f61e748bc",
+			"lastMihonCommit": "f06e4643fdb56430324e81476179c41edd29f11c",
 			"lastAidokuCommit": null,
 			"autoSync": true,
 			"customRust": true

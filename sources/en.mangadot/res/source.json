@@ -2,7 +2,7 @@
 	"info": {
 		"id": "en.mangadot",
 		"name": "MangaDotNet",
-		"version": 23,
+		"version": 24,
 		"url": "https://mangadot.to",
 		"contentRating": 1,
 		"languages": [
