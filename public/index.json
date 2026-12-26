@@ -4,9 +4,9 @@
 		{
 			"id": "en.atsumaru",
 			"name": "Atsumaru",
-			"version": 16,
-			"iconURL": "icons/en.atsumaru-v16.png",
-			"downloadURL": "sources/en.atsumaru-v16.aix",
+			"version": 17,
+			"iconURL": "icons/en.atsumaru-v17.png",
+			"downloadURL": "sources/en.atsumaru-v17.aix",
 			"languages": [
 				"en"
 			],

@@ -63,26 +63,7 @@ fn static_path(path: &str) -> &str {
 	path.strip_prefix("static/").unwrap_or(path)
 }
 
-fn strip_width_suffix(stem: &str) -> Option<&str> {
-	let (base, width) = stem.rsplit_once("-w")?;
-	(!base.is_empty() && !width.is_empty() && width.bytes().all(|b| b.is_ascii_digit()))
-		.then_some(base)
-}
-
-// Only the `-large` poster variant has a `.webp` sibling on `cdn.atsu.moe`
-// (`-w360.webp` / `-w240.webp` return HTTP 404).
-pub fn cover_url(path: &str) -> String {
-	let path = static_path(path);
-	if let Some(stem) = path.strip_suffix(".avif") {
-		if let Some(base) = strip_width_suffix(stem) {
-			return format!("{CDN_URL}/{base}-large.webp");
-		}
-		return format!("{CDN_URL}/{stem}.webp");
-	}
-	format!("{CDN_URL}/{path}")
-}
-
-pub fn page_url(path: &str) -> String {
+pub fn cdn_url(path: &str) -> String {
 	format!("{CDN_URL}/{}", static_path(path))
 }
 
@@ -272,29 +253,17 @@ pub fn feed_allows(kind: Option<&str>, medium: Option<&str>, types: &[String]) -
 
 #[cfg(test)]
 mod tests {
-	use super::cover_url;
+	use super::cdn_url;
 
 	#[test]
-	fn cover_url_maps_width_avif_to_large_webp() {
+	fn cdn_url_formats_static_path() {
 		assert_eq!(
-			cover_url("posters/PpYZrYu1LUs0GVYT-w360.avif"),
-			"https://cdn.atsu.moe/static/posters/PpYZrYu1LUs0GVYT-large.webp"
-		);
-		assert_eq!(
-			cover_url("/static/posters/N3HO30V76uWZV9iG-w240.avif"),
-			"https://cdn.atsu.moe/static/posters/N3HO30V76uWZV9iG-large.webp"
-		);
-		assert_eq!(
-			cover_url("posters/PpYZrYu1LUs0GVYT-large.avif"),
-			"https://cdn.atsu.moe/static/posters/PpYZrYu1LUs0GVYT-large.webp"
-		);
-		assert_eq!(
-			cover_url("posters/PpYZrYu1LUs0GVYT.jpg"),
+			cdn_url("posters/PpYZrYu1LUs0GVYT.jpg"),
 			"https://cdn.atsu.moe/static/posters/PpYZrYu1LUs0GVYT.jpg"
 		);
 		assert_eq!(
-			cover_url("posters/custom.avif"),
-			"https://cdn.atsu.moe/static/posters/custom.webp"
+			cdn_url("/static/posters/N3HO30V76uWZV9iG.avif"),
+			"https://cdn.atsu.moe/static/posters/N3HO30V76uWZV9iG.avif"
 		);
 	}
 }

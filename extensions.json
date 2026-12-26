@@ -9,19 +9,19 @@
 			"name": "Atsumaru",
 			"mihonPath": "src/en/atsumaru",
 			"aidokuPath": "sources/en.atsumaru",
-			"version": 16,
+			"version": 17,
 			"languages": [
 				"en"
 			],
 			"contentRating": 1,
 			"baseURL": "https://atsu.moe",
 			"minAppVersion": "0.7.1",
-			"packageFile": "en.atsumaru-v16.aix",
-			"iconFile": "en.atsumaru-v16.png",
+			"packageFile": "en.atsumaru-v17.aix",
+			"iconFile": "en.atsumaru-v17.png",
 			"status": "ready",
 			"autoSync": true,
-			"lastMihonCommit": "755aba3059995425eeab7353ea83990c944e5032",
-			"lastAidokuCommit": "ae0fe117005e421e0eec4ba838796e2bbed24cb5"
+			"lastMihonCommit": "27bc68380dcd019dbd5843a8521aed81f615ad2a",
+			"lastAidokuCommit": "9d5cd7263679bafa73021fae3f75d850a870d19f"
 		},
 		{
 			"id": "en.comix",
@@ -432,7 +432,7 @@
 			"packageFile": "en.mangago-v5.aix",
 			"iconFile": "en.mangago-v5.png",
 			"status": "ready",
-			"lastMihonCommit": "fe4ae58a1b0ae5b145a82a02b09dc28b138b6adb",
+			"lastMihonCommit": "27bc68380dcd019dbd5843a8521aed81f615ad2a",
 			"lastAidokuCommit": "2b0996dcdaf4529b36e059882f8bf50d33d87bb5",
 			"autoSync": true
 		},
