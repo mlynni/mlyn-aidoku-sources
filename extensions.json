@@ -136,7 +136,7 @@
 			"packageFile": "multi.mangafire-v17.aix",
 			"iconFile": "multi.mangafire-v17.png",
 			"status": "ready",
-			"lastMihonCommit": "a8f1fea0d8e43c73ad87c4cd2bb986a464fd162c",
+			"lastMihonCommit": "f06e4643fdb56430324e81476179c41edd29f11c",
 			"lastAidokuCommit": "812997e4d0c184b812cd5db55053bb36e8ba6b5c",
 			"autoSync": true,
 			"customRust": true
@@ -156,7 +156,7 @@
 			"packageFile": "en.weebcentral-v13.aix",
 			"iconFile": "en.weebcentral-v13.png",
 			"status": "ready",
-			"lastMihonCommit": "27bc68380dcd019dbd5843a8521aed81f615ad2a",
+			"lastMihonCommit": "644306a9673491c00e69eddc6f30100570ea5e77",
 			"lastAidokuCommit": "4f8922e1c939285ce6687e4af225d22d0deec093",
 			"autoSync": true
 		},
@@ -393,7 +393,7 @@
 			"packageFile": "multi.mangadotnet-v15.aix",
 			"iconFile": "multi.mangadotnet-v15.png",
 			"status": "ready",
-			"lastMihonCommit": "4d812abb4cc36375b9cedad93c733d7f61e748bc",
+			"lastMihonCommit": "f06e4643fdb56430324e81476179c41edd29f11c",
 			"lastAidokuCommit": "4bbc63f971d0eca38dd071ae7fb48b67addb8124",
 			"autoSync": true,
 			"customRust": true
