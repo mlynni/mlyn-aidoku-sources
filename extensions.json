@@ -40,7 +40,7 @@
 			"status": "ready",
 			"autoSync": true,
 			"customRust": true,
-			"lastMihonCommit": "27bc68380dcd019dbd5843a8521aed81f615ad2a",
+			"lastMihonCommit": "12ab57272c676b95f2148722676aeee2aa64aace",
 			"lastAidokuCommit": "b46552e37b0bac0520233daffbca1ce94afd3723"
 		},
 		{
@@ -136,7 +136,7 @@
 			"packageFile": "multi.mangafire-v17.aix",
 			"iconFile": "multi.mangafire-v17.png",
 			"status": "ready",
-			"lastMihonCommit": "f06e4643fdb56430324e81476179c41edd29f11c",
+			"lastMihonCommit": "68bacf414153aff1e87fb5483985e1ed01298367",
 			"lastAidokuCommit": "812997e4d0c184b812cd5db55053bb36e8ba6b5c",
 			"autoSync": true,
 			"customRust": true
@@ -331,7 +331,7 @@
 			"packageFile": "en.mangadot-v24.aix",
 			"iconFile": "en.mangadot-v24.png",
 			"status": "ready",
-			"lastMihonCommit": "f06e4643fdb56430324e81476179c41edd29f11c",
+			"lastMihonCommit": "5bdf4de16ce7d092c4a2cfe1979364322e21044d",
 			"lastAidokuCommit": null,
 			"autoSync": true,
 			"customRust": true
@@ -393,7 +393,7 @@
 			"packageFile": "multi.mangadotnet-v15.aix",
 			"iconFile": "multi.mangadotnet-v15.png",
 			"status": "ready",
-			"lastMihonCommit": "f06e4643fdb56430324e81476179c41edd29f11c",
+			"lastMihonCommit": "5bdf4de16ce7d092c4a2cfe1979364322e21044d",
 			"lastAidokuCommit": "4bbc63f971d0eca38dd071ae7fb48b67addb8124",
 			"autoSync": true,
 			"customRust": true
@@ -432,7 +432,7 @@
 			"packageFile": "en.mangago-v5.aix",
 			"iconFile": "en.mangago-v5.png",
 			"status": "ready",
-			"lastMihonCommit": "27bc68380dcd019dbd5843a8521aed81f615ad2a",
+			"lastMihonCommit": "3945712f4fc3a61bf17b1879d4f3189d1e99fd37",
 			"lastAidokuCommit": "2b0996dcdaf4529b36e059882f8bf50d33d87bb5",
 			"autoSync": true
 		},
