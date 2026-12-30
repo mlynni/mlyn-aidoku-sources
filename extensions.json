@@ -9,19 +9,19 @@
 			"name": "Atsumaru",
 			"mihonPath": "src/en/atsumaru",
 			"aidokuPath": "sources/en.atsumaru",
-			"version": 17,
+			"version": 18,
 			"languages": [
 				"en"
 			],
 			"contentRating": 1,
 			"baseURL": "https://atsu.moe",
 			"minAppVersion": "0.7.1",
-			"packageFile": "en.atsumaru-v17.aix",
-			"iconFile": "en.atsumaru-v17.png",
+			"packageFile": "en.atsumaru-v18.aix",
+			"iconFile": "en.atsumaru-v18.png",
 			"status": "ready",
 			"autoSync": true,
 			"lastMihonCommit": "644306a9673491c00e69eddc6f30100570ea5e77",
-			"lastAidokuCommit": "9d5cd7263679bafa73021fae3f75d850a870d19f"
+			"lastAidokuCommit": "0df3fa7d0567084bf16ef383ce6595a669e736b2"
 		},
 		{
 			"id": "en.comix",
