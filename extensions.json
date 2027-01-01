@@ -25,7 +25,7 @@
 				"Keep existing #[test] regression tests intact."
 			],
 			"lastMihonCommit": "644306a9673491c00e69eddc6f30100570ea5e77",
-			"lastAidokuCommit": "0df3fa7d0567084bf16ef383ce6595a669e736b2"
+			"lastAidokuCommit": "1506830df17690d4d8db87687a7db382a8e95688"
 		},
 		{
 			"id": "en.comix",
@@ -47,7 +47,7 @@
 			"preserveNotes": [
 				"Preserve Aidoku 0.8.4 compatibility (no DynamicSettings + LoginSetting), mirror switcher + mycomix.info hub, and automatic scanlation group fallback."
 			],
-			"lastMihonCommit": "12ab57272c676b95f2148722676aeee2aa64aace",
+			"lastMihonCommit": "250b562df7b2329e027863be7026cfa0eb886ad1",
 			"lastAidokuCommit": "b46552e37b0bac0520233daffbca1ce94afd3723"
 		},
 		{
