@@ -4,6 +4,7 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { parseMihonExtension, renderMihonDoc } from "./mihon-to-aidoku.mjs";
+import { runSmokeTest } from "./smoke-test.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1124,6 +1125,34 @@ function applySurgicalEdits(crateDir, editsObj, backups) {
 	return { touched, editErrors };
 }
 
+function collectRustTestNames(crateDir) {
+	const rustFiles = collectFilesMap(path.join(crateDir, "src"), (name) =>
+		name.toLowerCase().endsWith(".rs")
+	);
+	const names = new Set();
+	for (const [rel, code] of Object.entries(rustFiles)) {
+		const lines = code.replace(/\r\n/g, "\n").split("\n");
+		let awaitingTestFn = false;
+		for (const rawLine of lines) {
+			const line = rawLine.trim();
+			if (!line || line.startsWith("//")) continue;
+			if (/^#\[\s*(?:core::prelude::\w+::|std::)?test\s*\]/.test(line)) {
+				awaitingTestFn = true;
+				continue;
+			}
+			if (awaitingTestFn) {
+				if (line.startsWith("#[")) continue;
+				const m = line.match(/^(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([A-Za-z_][A-Za-z0-9_]*)\b/);
+				if (m) {
+					names.add(`${rel}::${m[1]}`);
+				}
+				awaitingTestFn = false;
+			}
+		}
+	}
+	return names;
+}
+
 async function applyGeminiPort(entry, crateDir, mihonDir, options = {}) {
 	const { mihonDiff = "", mihonDiffStat = "", aidokuDiff = "", forced = false } =
 		typeof options === "string" ? { mihonDiff: options } : options;
@@ -1222,6 +1251,11 @@ async function applyGeminiPort(entry, crateDir, mihonDir, options = {}) {
 		);
 	}
 
+	const preserveNotesBlock =
+		Array.isArray(entry.preserveNotes) && entry.preserveNotes.length > 0
+			? `\nCRITICAL LOCAL FIXES TO PRESERVE (DO NOT REVERT):\n${entry.preserveNotes.map((n) => `- ${n}`).join("\n")}\n`
+			: "";
+
 	const prompt = `You are porting upstream extension updates (${entry.mihonPath || entry.id}) to an existing Aidoku Rust (aidoku v0.3.0 / #![no_std], Rust edition 2024) extension crate "${entry.id}" (minAppVersion: "${entry.minAppVersion || "0.7.1"}").
 
 ${diffSections.join("\n\n")}
@@ -1230,13 +1264,14 @@ ${mihonBlock}
 
 Current Aidoku crate files:
 ${filesBlock}
-
+${preserveNotesBlock}
 Aidoku compatibility & Rust constraints (CRITICAL):
 - Target is #![no_std] Rust edition 2024 (use aidoku::alloc::{...}; import aidoku::alloc::string::ToString when calling .to_string()).
 - aidoku::AidokuError derives Debug ONLY and does NOT implement Display or ToString! Always format it with \`format!("{e:?}")\`, NEVER \`e.to_string()\`.
 - aidoku::imports::js::JsContext::new() and ctx.eval(&str) ARE available on Aidoku 0.8.4.
 - If minAppVersion < 0.9.0: NEVER combine DynamicSettings with LoginSetting / "type":"login" (Postcard ABI breaks Settings on Aidoku 0.8.4), and NEVER call 0.9.0-only WebView methods (eval_async, add_user_script, set_rule_list, get_cookies, delete_cookie, delete_all_cookies); use WebView::new(), load(), and eval() polling.
 - Never alter res/source.json (the sync script bumps version and syncs URLs separately).
+- NEVER delete, weaken, or comment out existing #[test] unit tests to make cargo test pass. If an existing test fails, you reverted a protected local fix — keep the local fix instead.
 
 Settings, Filters & Porting policy:
 - Port ANY new or changed Mihon preferences (setupPreferenceScreen, SwitchPreferenceCompat, ListPreference, EditTextPreference, MultiSelectListPreference) and upstream Aidoku-Community settings into res/settings.json + src/settings.rs / src/lib.rs, while preserving existing setting keys and defaults for backward compatibility.
@@ -1261,6 +1296,7 @@ Settings, Filters & Porting policy:
 
 	const contents = [{ role: "user", parts: [{ text: prompt }] }];
 	const backups = new Map();
+	const initialTestNames = collectRustTestNames(crateDir);
 	let pinnedModel = null;
 	let finalSummary = "Gemini auto-ported changes";
 
@@ -1338,6 +1374,14 @@ Settings, Filters & Porting policy:
 
 			const checkErrors = [...editErrors];
 			if (editErrors.length === 0) {
+				const currentTestNames = collectRustTestNames(crateDir);
+				const missingTests = [...initialTestNames].filter((t) => !currentTestNames.has(t));
+				if (missingTests.length > 0) {
+					checkErrors.push(
+						`Regression guard: existing #[test] function(s) were removed or disabled: ${missingTests.join(", ")}. Restore them AND preserve the local fix they test instead of deleting tests.`
+					);
+				}
+
 				const compat = checkAidoku084Compat(entry, crateDir);
 				if (!compat.ok) {
 					checkErrors.push(...compat.errors);
@@ -1398,6 +1442,20 @@ Settings, Filters & Porting policy:
 					}
 				} finally {
 					fs.rmSync(pkgPath, { force: true });
+				}
+			}
+
+			if (checkErrors.length === 0) {
+				const smoke = await runSmokeTest(entry.id, crateDir);
+				if (smoke.warnings.length > 0) {
+					console.log(`  [smoke] ${entry.id} warning: ${smoke.warnings.join("; ")}`);
+				}
+				if (!smoke.ok) {
+					checkErrors.push(
+						`Live smoke test failed for ${entry.id}:\n${smoke.errors.join("\n")}`
+					);
+				} else if (!smoke.skipped) {
+					console.log(`  [smoke] ${entry.id}: live HTTP checks passed`);
 				}
 			}
 

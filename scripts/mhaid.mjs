@@ -35,6 +35,7 @@ Commands:
   sync [--dry-run] [--id <id>] [--all] Run upstream Mihon sync for watched extensions
   bump <id-or-name>                   Increment source version in source.json and extensions.json
   pull-pages                          Sync built .aix, icons, and indexes from origin/gh-pages into public/ and verify
+  smoke [id...] [--strict]            Run live HTTP smoke checks for supported sources
   verify                              Validate manifests, settings/filters schemas, 0.8.4 compatibility, and .aix archives
 `);
 }
@@ -419,6 +420,13 @@ function cmdPullPages() {
 	});
 }
 
+function cmdSmoke(args) {
+	execFileSync(process.execPath, [path.join(__dirname, "smoke-test.mjs"), ...args], {
+		cwd: ROOT_DIR,
+		stdio: "inherit",
+	});
+}
+
 function cmdVerify() {
 	execFileSync(process.execPath, [path.join(__dirname, "build-repo.mjs"), "--verify"], {
 		cwd: ROOT_DIR,
@@ -457,6 +465,9 @@ function main() {
 			break;
 		case "pull-pages":
 			cmdPullPages();
+			break;
+		case "smoke":
+			cmdSmoke(rest);
 			break;
 		case "verify":
 			cmdVerify();

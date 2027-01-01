@@ -9,17 +9,21 @@
 			"name": "Atsumaru",
 			"mihonPath": "src/en/atsumaru",
 			"aidokuPath": "sources/en.atsumaru",
-			"version": 18,
+			"version": 19,
 			"languages": [
 				"en"
 			],
 			"contentRating": 1,
 			"baseURL": "https://atsu.moe",
 			"minAppVersion": "0.7.1",
-			"packageFile": "en.atsumaru-v18.aix",
-			"iconFile": "en.atsumaru-v18.png",
+			"packageFile": "en.atsumaru-v19.aix",
+			"iconFile": "en.atsumaru-v19.png",
 			"status": "ready",
 			"autoSync": true,
+			"preserveNotes": [
+				"NEVER replace the iOS Safari USER_AGENT constant with AtsuAndroid (any version) or Aidoku — Cloudflare returns HTTP 403 to all AtsuAndroid/* User-Agents. Always keep Referer: https://atsu.moe/.",
+				"Keep existing #[test] regression tests intact."
+			],
 			"lastMihonCommit": "644306a9673491c00e69eddc6f30100570ea5e77",
 			"lastAidokuCommit": "0df3fa7d0567084bf16ef383ce6595a669e736b2"
 		},
@@ -40,6 +44,9 @@
 			"status": "ready",
 			"autoSync": true,
 			"customRust": true,
+			"preserveNotes": [
+				"Preserve Aidoku 0.8.4 compatibility (no DynamicSettings + LoginSetting), mirror switcher + mycomix.info hub, and automatic scanlation group fallback."
+			],
 			"lastMihonCommit": "12ab57272c676b95f2148722676aeee2aa64aace",
 			"lastAidokuCommit": "b46552e37b0bac0520233daffbca1ce94afd3723"
 		},
@@ -139,7 +146,10 @@
 			"lastMihonCommit": "68bacf414153aff1e87fb5483985e1ed01298367",
 			"lastAidokuCommit": "812997e4d0c184b812cd5db55053bb36e8ba6b5c",
 			"autoSync": true,
-			"customRust": true
+			"customRust": true,
+			"preserveNotes": [
+				"Preserve Aidoku 0.8.4 compatibility, dynamic polyfill-*.js key extraction via /robots.txt WebView, and format_synopsis_html <hr>/divider stripping."
+			]
 		},
 		{
 			"id": "en.weebcentral",
@@ -158,7 +168,10 @@
 			"status": "ready",
 			"lastMihonCommit": "644306a9673491c00e69eddc6f30100570ea5e77",
 			"lastAidokuCommit": "4f8922e1c939285ce6687e4af225d22d0deec093",
-			"autoSync": true
+			"autoSync": true,
+			"preserveNotes": [
+				"Preserve unified helper::source_img covers across Home/Hot/Search/Details, Home skeleton HomePartialResult::Layout, Search card metadata prefill, 5 req/s rate limit, and ETag-based cover refresh."
+			]
 		},
 		{
 			"id": "multi.kagane",
@@ -334,7 +347,10 @@
 			"lastMihonCommit": "5bdf4de16ce7d092c4a2cfe1979364322e21044d",
 			"lastAidokuCommit": null,
 			"autoSync": true,
-			"customRust": true
+			"customRust": true,
+			"preserveNotes": [
+				"Preserve sequential HTML homepage Cloudflare warmup (5-min TTL + stale cf_clearance reset) and mangadot.to URLs."
+			]
 		},
 		{
 			"id": "multi.mangadotnet",
@@ -396,7 +412,10 @@
 			"lastMihonCommit": "5bdf4de16ce7d092c4a2cfe1979364322e21044d",
 			"lastAidokuCommit": "4bbc63f971d0eca38dd071ae7fb48b67addb8124",
 			"autoSync": true,
-			"customRust": true
+			"customRust": true,
+			"preserveNotes": [
+				"Preserve sequential HTML homepage Cloudflare warmup (5-min TTL + stale cf_clearance reset) and mangadot.to URLs."
+			]
 		},
 		{
 			"id": "en.mangabat",

@@ -1,72 +1,22 @@
 use crate::{
 	helpers::{ADULT_GENRES, HENTAI, allows, spotlight_genre, take_document},
-	models::{AppRelease, ErrorResponse, FeedResponse, SearchResponse},
+	models::{ErrorResponse, FeedResponse, SearchResponse},
 	settings::{self, CONTENT_RATINGS, CONTENT_TYPES},
 };
 use aidoku::{
 	MangaPageResult, Result,
 	alloc::{String, Vec, format, string::ToString},
 	helpers::uri::QueryParameters,
-	imports::{
-		net::{Request, Response},
-		std::current_date,
-	},
+	imports::net::{Request, Response},
 	prelude::*,
 };
-use core::{cell::UnsafeCell, ops::Deref};
 use serde::de::DeserializeOwned;
 
 pub const BASE_URL: &str = "https://atsu.moe";
 pub const API_URL: &str = "https://atsu.moe/api";
 pub const CDN_URL: &str = "https://cdn.atsu.moe/static";
-const DEVICES: [&str; 4] = [
-	"Google Pixel 9; Android 16",
-	"samsung SM-S931B; Android 16",
-	"OnePlus CPH2653; Android 15",
-	"motorola moto g84 5G; Android 14",
-];
-// Used to ask for the current version, and when that fails.
-const APP_VERSION: &str = "1.0.66";
-
-fn init_user_agent() -> String {
-	let device = DEVICES[current_date() as usize % DEVICES.len()];
-	let known = format!("AtsuAndroid/{APP_VERSION} ({device})");
-	match app_version(&known) {
-		Ok(version) => format!("AtsuAndroid/{version} ({device})"),
-		Err(_) => known,
-	}
-}
-
-pub struct LazyUserAgent {
-	cell: UnsafeCell<Option<String>>,
-}
-
-unsafe impl Sync for LazyUserAgent {}
-
-impl LazyUserAgent {
-	pub const fn new() -> Self {
-		Self {
-			cell: UnsafeCell::new(None),
-		}
-	}
-}
-
-impl Deref for LazyUserAgent {
-	type Target = String;
-	fn deref(&self) -> &String {
-		unsafe {
-			let ptr = self.cell.get();
-			if (*ptr).is_none() {
-				*ptr = Some(init_user_agent());
-			}
-			(*ptr).as_ref().unwrap()
-		}
-	}
-}
-
-// The official Android app's API identity. The site answers 403 to one without a version, to one
-// containing "Aidoku" and to an outdated one it has blocked, so this follows the app's updates.
-pub static USER_AGENT: LazyUserAgent = LazyUserAgent::new();
+// Cloudflare blocks "Aidoku" and all "AtsuAndroid/*" user agents (including 1.0.66 and 1.0.68) with HTTP 403.
+pub const USER_AGENT: &str = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 const PAGE_SIZE: i32 = 40;
 pub const FEED_PAGE_SIZE: i32 = 24;
 
@@ -99,18 +49,11 @@ const RANDOM: usize = SORTS.len() + FEEDS.len();
 const POPULARITY: usize = 0;
 const TOP_RATED: usize = 5;
 
-fn app_version(user_agent: &str) -> Result<String> {
-	let release: AppRelease = Request::get(format!("{API_URL}/android/latest"))?
-		.header("User-Agent", user_agent)
-		.json_owned()?;
-	Ok(release.version_name)
-}
-
 pub fn request(url: &str) -> Result<Request> {
 	Ok(Request::get(url)?
 		.header("Accept", "application/json")
 		.header("Referer", "https://atsu.moe/")
-		.header("User-Agent", &USER_AGENT))
+		.header("User-Agent", USER_AGENT))
 }
 
 pub fn parse<T: DeserializeOwned>(response: Response) -> Result<T> {
@@ -443,6 +386,18 @@ impl SearchParams {
 		}
 		let response: SearchResponse = get(&self.url(page, &[]))?;
 		Ok(response.into_page(label_novels))
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::USER_AGENT;
+
+	#[test]
+	fn user_agent_avoids_blocked_identifiers() {
+		assert!(USER_AGENT.contains("Safari"));
+		assert!(!USER_AGENT.contains("Aidoku"));
+		assert!(!USER_AGENT.contains("AtsuAndroid"));
 	}
 }
 
